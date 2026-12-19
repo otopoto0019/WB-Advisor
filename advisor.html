@@ -1,0 +1,636 @@
+<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>WB 局面アドバイザー</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f4;color:#193243;font:14px/1.6 "Yu Gothic UI",sans-serif}header{background:#142c40;color:white;padding:15px 4%;display:flex;align-items:center;gap:14px;flex-wrap:wrap}strong{font-size:19px}header select{max-width:40vw;margin-right:auto}main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;max-width:1420px;margin:18px auto;padding:0 2%}section,aside{background:white;border-radius:12px;padding:16px;margin-bottom:13px;border:1px solid #dfe7eb}aside{position:sticky;top:12px;max-height:96vh;overflow:auto;align-self:start}h2{font-size:16px;margin:0 0 9px}input,select,button{font:inherit;border:1px solid #cad6dd;background:white;color:inherit;border-radius:6px;padding:5px 8px;max-width:100%}button{cursor:pointer;color:#086b67}button:hover{background:#def5ef}input[type=number]{width:62px}input[type=checkbox]{accent-color:#04786e}label{white-space:nowrap}small,summary{color:#546e7d}summary{cursor:pointer}.flex,.line{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.line{border-top:1px solid #e6ebef;padding:7px 0}.line b{min-width:148px}.line details{flex-basis:100%}.quick button{font-size:13px;padding:4px 7px}.quick{margin:10px 0}.top{background:#125750;color:white;border-radius:9px;padding:14px;margin-bottom:10px}.top b{font-size:19px;display:block}.bar{background:#e3eeee;height:4px;margin:5px 0 12px}.bar div{background:#199485;height:100%}em{float:right;font-style:normal;color:#167269}details{margin:6px 0}.bad{color:#b33}header button{border:none}#mode{color:#b9ede6} @media(max-width:850px){main{display:flex;flex-direction:column}aside{order:-1;max-height:29vh;width:100%;z-index:2;top:0}header select{max-width:85vw}}
+.step{border-top:1px solid #dae4ea;padding:9px 0}.step div{font-size:13px;color:#496477}.step .note{color:#9e5005;background:#fff4df;padding:4px}.step button{font-size:12px;padding:2px 8px;margin-top:4px}.top small{color:#bbefe2}.top button{margin-top:8px}.bad{margin:8px 0}button:disabled{opacity:.45;cursor:default}#applied{color:#1a7062;font-size:13px;margin:5px 0}aside h2{margin-top:12px}#out h2{margin:14px 0 3px}aside{scrollbar-gutter:stable}
+.p5row{border-top:1px solid #dfe7eb;padding:8px 0;display:grid;gap:4px}.p5row b{font-size:13px;overflow-wrap:anywhere}.p5row small{overflow-wrap:anywhere}.p5row input:not([type=checkbox]),.p5row textarea{width:100%}.p5row label{white-space:normal}</style>
+<link rel=stylesheet href="/capture.css">
+<header><strong>WB　局面アドバイザー</strong><select id=model></select><span id=mode></span><button id="importPosition" disabled>▣　画面から入力</button><button id=liveStart disabled>連続取得</button><button id=liveNative hidden disabled>ネイティブ取得</button><button id=liveVideo disabled>対戦動画</button><input id=livePick type=file accept="video/*,.mp4,.webm" hidden><button id=livePause disabled>一時停止</button><button id=liveStop disabled>切断</button><button id=demo>例題</button><button id=clearAll>新規対戦</button></header>
+<main><div id=edit></div><aside><button id=undo>↶ 1手戻す</button><div id=applied></div><div id=liveStatus role=status aria-live=polite>連続取得：未接続</div><small id=liveMetrics></small><div><label><input type=checkbox id=allowPreview autocomplete=off>画面入力で参考推論を許可</label>
+<small>未確認の入力を含みます。相手の体力・PP・EP・SEPのいずれか1項目だけが不明なら全候補でNNの1位を比較します。</small><div id="merge13" role="status"></div>
+<label><input id="restore16Enable" type="checkbox" checked> 自分の行動を復元（最大2手・推定）</label>
+<div><button id="logOpen17">バトルログを統合</button> <small id="logStatus17" role="status"></small></div>
+<div id="restore16Status" role="status"></div><div id="restore16Options"></div><button id="restore16Apply" hidden>共通の推定値を反映</button>
+<button id=repairPreview disabled>固定して不足を補正</button><button id=freezePreview disabled>今の画面を固定して参考推論</button>
+<div id=previewInfo role=status></div></div><div id=out></div><details id=r11panel><summary id=r11summary>Rev17　方策入力の確認</summary>
+<p>交換後の4枚と初回ドローを左から順に手札へ入力し、先後とデッキを確認してください。後攻で相手がカードを使った場合は「相手の直前ターンの使用カード」に順番・形態・消費PPを入力してください。</p>
+<button id=r11start>初回ドロー後の5枚から開始</button>
+<button id=r11recover>直近の連続取得から先攻1手目を復元</button>
+<button id=r11audit>編集欄の入力と未確認項目を調べる</button>
+<button id=r11save disabled>診断を保存</button>
+<div id=r11out></div></details><section id=hybridPanel style="margin:10px 0;padding:10px"><h2>自分のターン：実行確認シミュレーター（試験）</h2><small>行動をゲーム内で実行してから反映。ドロー・ランダム結果は手動で選択。通常の予測とは独立しています。</small><div><button id=hybridStart>確認済み局面から開始</button><button id=hybridStop>停止・再同期</button><button id=hybridExport>記録保存</button></div><p id=hybridStatus role=status></p><div id=hybridBody></div></section><section id=p5panel hidden style="margin:10px 0;padding:10px"><h2>状態確認（例外時のみ）</h2><p id=p5status role=status></p><button id=p5capture>画面認識の不足を手動確認</button><small>候補は確定値ではありません。確認できた項目だけを選択して一括反映してください。個体候補を先に解決します。</small><div id=p5identities></div><div id=p5fields style="max-height:35vh;overflow:auto"></div><button id=p5apply>選択した項目を確定・再推論</button><p id=p5message role=status></p><small id=p5auto role=status></small><details><summary>未確定値の影響検査（参考）</summary><small>例: [{"path":"players.0.ep","values":[0,1,2]}]。候補以外を網羅した証明ではなく、正式推論を許可しません。</small><textarea id=p5domains rows=3 style="width:100%" aria-label="感度分析候補"></textarea><button id=p5impact>候補間の方策比較</button><pre id=p5impactResult style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><small id=p5metrics></small> <button id=p5export>手動確認記録を保存</button></section><details id=syncPanel open><summary>Phase 1：状態追跡</summary><p id=syncStatus></p><small>未確認値は候補です。確認済みの値だけで正式推論します。</small><div class=flex><select id=syncField style="max-width:100%"></select><input id=syncValue placeholder="JSON値" style="width:100%"><button id=syncConfirm>この項目を確認</button><button id=syncResume>現在の実対戦として再確認</button></div><label><input type=checkbox id=syncReference>未確定の参考推論を許可</label><div class=flex><button id=syncSave>状態保存</button><input id=syncFile type=file accept=".json"><button id=syncBack>実対戦へ戻る</button></div><div class=flex><select id=syncCandidate style="max-width:100%"></select><select id=syncChoice></select><button id=syncResolve>個体対応を確定</button></div><pre id=syncCandidates style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px"></pre></details><details id=phase4Panel><summary>Phase 4：履歴・状態照合</summary>
+<p id=p4status></p><div id=r12history></div><section><h3>相手History専用認識（試験）</h3><label><input id=oppHistoryEnable type=checkbox>相手History専用（相手ターンの詳細盤面認識を停止）</label><label><input id=oppBoardProbe type=checkbox>盤面差分も採取（試験・カード表示取得の速度が低下する場合あり）</label><select id=oppBoardStrategy aria-label="盤面採取方式"><option value="board">盤面専用</option><option value="full">全画面比較用</option><option value="async">盤面Worker（試験・300ms）</option><option value="async-fast">盤面Worker（試験・180ms）</option></select><small id=oppAsyncStatus></small><p id=oppHistoryStatus role=status>未取得</p><pre id=oppHistoryRows style="white-space:pre-wrap;font-size:11px"></pre><button id=oppHistoryExport>候補・欠落を保存</button><button id=oppHistoryDraft>最新ターンの候補を確認欄へ</button><small>カード表示はプレイ候補です。実消費PP・使用形態・全件取得を自動確定しません。対戦ログで補完してください。</small><details><summary>対戦ログ文字列との照合</summary><textarea id=oppLogText rows=4 style="width:100%" placeholder="対戦ログの文字列（古い順）"></textarea><label><input id=oppLogReverse type=checkbox>新しい順のログを反転</label><button id=oppOpen17>逐行確認して統合</button><button id=oppLogCompare>ログと候補を比較</button><button id=oppLogDraft disabled>ログ候補を確認欄へ</button><pre id=oppLogResult style="white-space:pre-wrap;font-size:11px"></pre></details></section><p id=eventStatus role=status>自動イベント候補：未取得</p><label><input type=checkbox id=rev12measure>方策入力の照合用ハッシュを記録（追加計算あり）</label><button id=eventExport>イベント・局面・推論記録を保存</button><pre id=eventRecent style="white-space:pre-wrap;font-size:11px"></pre><small>相手の直前ターンのプレイを古い順に入力。形態と実消費PPを明示し、全件（0件も可）を確認して反映します。</small>
+<textarea id=p4history rows=5 style="width:100%" placeholder='[{"id":10931110,"form":"normal","pp":2}]'></textarea>
+<div class=flex><button id=p4from>現在の履歴を候補にする</button><button id=p4apply>全件確認・反映</button><button id=p4export>観測履歴を保存</button></div>
+<details><summary>第6段階 Rev4：累積情報照合（試験・手動イベント）</summary>
+<p><small>確認済みの開始局面を保存し、次ターンで観測済みイベントを順序付きJSONとして入力。召喚は効果による登場のみ、プレイによる登場は played_entry。欠落は gap。自動確定しません。</small></p>
+<button id=v6accBase>開始局面を保存</button><button id=v6accReplay>自ターン終了記録を開始点にする</button><button id=v6accReset>記録を破棄</button>
+<textarea id=v6accJournal rows=7 style="width:100%" aria-label="累積イベントJSON">{"events":[],"complete_fields":[]}</textarea>
+<button id=v6accImport>確認済み相手履歴を下書きへ</button>
+<details><summary>Rev5：映像イベント候補から転記</summary>
+<small>相手ターンの候補のみ。表示・退場は原因未確定です。実際の原因、個体、順序を確認して転記してください。</small>
+<button id=v6bridgeRead>最新相手ターンの候補取得</button>
+<select id=v6bridgePick aria-label="映像候補" style="width:100%"></select>
+<select id=v6bridgeKind aria-label="確認済み原因"></select>
+<input id=v6bridgeInstance placeholder="個体識別子（例：opp-A）" aria-label="個体識別子">
+<select id=v6bridgeForm aria-label="使用形態"><option value="">形態未確認</option><option>normal</option><option>accelerate</option><option>crystallize</option><option>enhance</option></select>
+<input id=v6bridgePP type=number min=0 max=11 placeholder="実消費PP" aria-label="実消費PP">
+<input id=v6bridgeIndex type=number min=0 placeholder="挿入位置（0から）" aria-label="挿入位置">
+<button id=v6bridgeAppend disabled>原因・順序を確認して転記</button>
+<pre id=v6bridgeStatus style="white-space:pre-wrap;font-size:11px"></pre>
+</details><button id=v6accCheck>次ターンの局面と照合</button><button id=v6accApply disabled>候補を確認して反映</button><button id=v6accExport disabled>照合記録を保存</button>
+<pre id=v6accResult style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px"></pre></details>
+<small>自分の行動の検証：実行前局面を保存し、実行後に合法手JSONと照合項目を指定。予測は実戦状態に反映しません。</small>
+<div class=flex><button id=p4before>実行前局面を保存</button><button id=p4legal>合法手を確認</button></div>
+<textarea id=p4action rows=2 style="width:100%" placeholder='["play",0]'></textarea>
+<input id=p4paths style="width:100%" value="players.0.pp players.1.hp" aria-label="照合パス">
+<input id=p4draws style="width:100%" placeholder="観測済みドローID（JSON配列・任意）">
+<button id=p4compare>実行後の局面と照合</button><button id=p4candidates>一致する行動候補を検索</button>
+<details id=v8searchPanel><summary>Stage8 Rev8：映像ドロー候補・観測ドロー・時系列・推定行動数区間から未判定候補を探索（試験）</summary>
+<small>同じ対戦・同じ自ターンだけ。行動前に全項目確認済みの局面を保存し、行動後の新しい画像から候補を転記します。ターン番号は両者とも実測確認してください。confirmed=true は実際に確認した単一値だけに指定。予測の自動反映はありません。</small>
+<div><button id=v8base>探索開始局面を保存</button><button id=v8reset>探索記録を破棄</button></div>
+<textarea id=v8request rows=10 style="width:100%" aria-label="観測候補と補完対象JSON">{"observations":[],"targets":[]}</textarea>
+<label>確認した自分ターン <input id=v8turn0 type=number min=1 max=999 style="width:70px"></label><label>相手ターン <input id=v8turn1 type=number min=0 max=999 style="width:70px"></label><button id=v8turnSet>ターン番号を確認して追記</button><br><label>自分の追加PP（行動後の実測） <select id=v8extra><option value="">不明</option><option value="true">使用可</option><option value="false">使用不可／使用済</option></select></label><button id=v8extraSet type=button>追加PP観測を追記</button><br><label><input type=checkbox id=v8random>公開対象のランダム効果を分岐</label> <label>最大行動数 <select id=v8depth><option>1</option><option>2</option><option selected>3</option></select></label>
+<label>開始からの実測行動数 <select id=v8count><option value="" selected>不明（全深度）</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+<button id=v8liveDraft type=button>連続映像の候補を転記</button><label><input id=v8estimate type=checkbox>推定行動数の別探索を追加</label><label>試験方式 <select id=v8hintMode><option value="range" selected>推定数〜推定数＋1</option><option value="exact">推定数のみ（旧方式）</option></select></label><small id=v8estimateInfo>映像推定なし</small><br><button id=v8append>現在の画像を中間観測として保存</button><small id=v8frameinfo>中間観測 0件</small><br>
+<label>開始局面からの自分の通常ドローID（順序確定の配列／順序未確定の配列の配列）<input id=v8draws style="width:100%" placeholder="[]" aria-label="探索用観測済みドローID"></label><small>不明なドロー・サーチ・相手ドローは指定しない。カード生成とは区別。順序候補は最大8列、通常探索と分離。空欄なら従来探索。</small><br>
+<button id=v8drawTransfer type=button disabled>ドロー候補を確認して入力欄へ</button><pre id=v8drawInfo style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">映像ドロー候補なし</pre>
+<button id=v8run>局面候補を探索（CPU）</button><button id=v8export disabled>探索記録保存</button>
+<pre id=v8result style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px"></pre></details>
+<small>観測済みイベントのみ：種類と実測パッチをJSONで入力。予測結果の自動反映はしません。</small>
+<textarea id=p4event rows=3 style="width:100%" placeholder='{"type":"counter","patches":[{"path":"players.0.experiments","value":5}]}'></textarea><button id=p4eventApply>実測イベントを確認・反映</button><pre id=p4result style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px"></pre>
+</details><details id=auditPanel><summary>Phase 0：入力監査（CPU）</summary><p><small>現在の入力を保存、または比較対戦の監査JSONと照合します。実対戦の状態を変更しません。</small></p><div class=flex><button id=auditExport>現在の入力を保存</button><input type=file id=auditFile accept=".json,application/json"><button id=auditCompare>現在の局面と比較</button><button id=auditReplay>保存局面を再現・比較</button><button id=auditLoad>参照の編集局面を読み込む</button><button id=auditSave disabled>比較結果を保存</button></div><pre id=auditResult style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details></aside></main>
+<script src="/state_tracker.js"></script>
+<script src="/phase4_history.js"></script>
+<script src="/phase4_events.js"></script>
+<script src="/vision8_count.js"></script>
+<script src="/vision8_draw_events.js"></script>
+<script src="/vision6_event_bridge.js"></script>
+<script src="/vision6_pp_refs.js"></script>
+<script src="/vision6_pp.js"></script>
+<script src="/vision6_history.js"></script>
+<script src="/phase5_review.js"></script>
+<script src="/rev12.js"></script>
+<script src="/rev11.js"></script>
+<script src="/vision5_hybrid.js"></script>
+<script>
+const $=s=>document.getElementById(s)
+WBReview.init();
+const player=()=>({hp:20,max_hp:20,pp:0,maxpp:0,turn:0,ep:2,sep:2,extra:false,evolved:false,experiments:0,experiment_storm:false,combo:0,rally:0,shadows:0,deck_size:36,hand_size:4,faith:0,drakes:0,acted:false,evidence_acted:false,board:[],crests:[],destroyed:[],played_cards:[]})
+function blank(){let a=player(),b=player();Object.assign(a,{turn:1,pp:1,maxpp:1,deck_size:35});b.extra=true;return {seat:0,mulligan:false,players:[a,b],hand:[],history:[],draws:[]}}
+let d=blank(),meta,callbacks=[],serial=0,timer,example=false
+function event(fn){return callbacks.push(fn)-1}
+function btn(t,fn){return '<button onclick="callbacks['+event(()=>{let before=structuredClone(d);fn();WBState.edit(d,before);render()})+']()">'+t+'</button>'}
+function field(o,k,t,choices=null,min=0,max=99){
+ let v=o[k],bool=typeof v==='boolean'
+ let id=event(el=>{const before=structuredClone(d);if(k==='boosts'&&o.cost!==null){o.cost=null;let box=el.closest('.line').querySelector('input');box.value=''}if(k==="seat"){d.players[+el.value].extra=false;d.players[1-Number(el.value)].extra=true;o[k]=+el.value;WBState.edit(d,before);render();return}o[k]=bool?el.checked:choices?(typeof v==='string'?el.value:+el.value):el.value===''?null:+el.value;WBState.edit(d,before);update()})
+ let attr=' oninput="callbacks['+id+'](this)"'
+ return '<label>'+t+' '+(choices?'<select'+attr+'>'+Object.entries(choices).map(([n,l])=>'<option value="'+n+'" '+(v==n?'selected':'')+'>'+l+'</option>').join('')+'</select>':bool?'<input type=checkbox '+(v?'checked':'')+attr+'>':'<input type=number min='+min+' max='+max+' value="'+(v??'')+'" '+(k==='cost'?'placeholder="自動"':'required')+attr+'>')+'</label>'
+}
+function many(o,dict){return Object.entries(dict).map(([k,t])=>field(o,k,t)).join(' ')}
+function more(t,s){return '<details><summary>'+t+'</summary><div class=flex>'+s+'</div></details>'}
+function add(arr,zone,id){
+ let c=meta.cards[id],item={id}
+ if(zone==='hand')Object.assign(item,{cost:null,boosts:0,atk:0,hp:0,fusion:0})
+ if(zone==='board'){
+ if(c[6]!=null)Object.assign(item,{count:c[6],used:false,stage:0})
+ else Object.assign(item,{atk:c[3],hp:c[4],fresh:false,evo:0,spent:false,hidden:c[5].split('\n').includes('【潜伏】'),barrier:c[5].split('\n').includes('【バリア】'),granted_ward:false,lost_ward:false,rush:false,storm:false,drain:false,bane:false,attack_locked:false,fused:false,aura:false,intimidate:false,attacks:0,attack_limit:1,turn_bonus:0,revivals:0,last_words:true,spell_used:false})
+ }
+ if(zone==='history')Object.assign(item,{pp:c[1],form:'normal'})
+ if(zone==='dead')item.count=1
+ if(zone==='crest')item.count=-1
+ arr.push(item)
+}
+function zone(arr,z,key){
+ let names=z==='crest'?meta.crests:Object.fromEntries(Object.entries(meta.cards).filter(([i,c])=>z==='dead'?c[2]==='フォロワー':z!=='board'||c[2]==='フォロワー'||c[6]!=null).map(([i,c])=>[i,c[0]]))
+ let options=Object.entries(names).map(([i,n])=>[n+' #'+i,+i])
+ let take=()=>{let s=$(key).value.trim();if(!s)return;let m=options.filter(([n,i])=>n===s||i==s||names[i]===s);if(!m.length)m=options.filter(([n])=>n.includes(s));if(m.length!==1){alert('候補を1枚選んでください');return}add(arr,z,m[0][1])}
+ let h='<div class=flex><input style="width:260px" placeholder="名前の一部 / ID" id="'+key+'" list="l'+key+'" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.nextElementSibling.click()}">'+btn('追加',take)+'<datalist id="l'+key+'">'+options.map(([n])=>'<option value="'+n+'">').join('')+'</datalist></div>'
+ if(z==='hand')h+='<div class="flex quick">'+meta.quick.map(i=>btn(meta.cards[i][1]+' '+names[i],()=>add(arr,z,i))).join('')+'</div>'
+ return h+arr.map((o,j)=>{
+ let f=(...a)=>field(o,...a),s=''
+ if(z==='hand')s=f('cost','現コスト')+f('boosts','ブースト')+f('fusion','',{0:'未融合',1:'融合済',2:'今ターン融合済'})+f('atk','攻補正',null,-99)+f('hp','体補正',null,-99)
+ if(z==='board')s='count'in o?many(o,{count:'カウント',used:'使用済',stage:'段階'}):f('atk','攻')+f('hp','体',null,1)+f('evo','',{0:'未進化',1:'進化',2:'超進化'})+f('fresh','今ターン登場')+f('spent','攻撃済')+more('付与能力・詳細',many(o,{granted_ward:'守護付与',lost_ward:'守護喪失',hidden:'潜伏',rush:'突進付与',storm:'疾走付与',drain:'ドレイン付与',bane:'必殺付与',attack_locked:'攻撃不可',fused:'融合済',barrier:'バリア',aura:'オーラ',intimidate:'威圧',attacks:'攻撃回数',attack_limit:'攻撃上限',turn_bonus:'一時強化',revivals:'復活回数',last_words:'ラスワ有効',spell_used:'スペル使用済'}))
+ if(z==='history')s=f('pp','支払PP')+f('form','',{normal:'通常',accelerate:'アクセラレート',crystallize:'結晶',enhance:'エンハンス'})
+ if(z==='dead')s=f('count','破壊回数',null,1)
+ if(z==='crest')s=f('count','残り（無期限 −1）',null,-1)
+ let n=z==='board'?('count'in o?'アミュ':'場')+arr.slice(0,j+1).filter(x=>('count'in x)===('count'in o)).length:j+1
+ return '<div class=line>'+btn('×',()=>arr.splice(j,1))+(j?btn('↑',()=>{[arr[j-1],arr[j]]=[o,arr[j-1]]}):'')+'<b>'+n+' '+names[o.id]+(o.silenced?'（能力消去）':'')+'</b>'+s+'</div>'
+ }).join('')
+}
+function logSummary(p){
+ const label=id=>meta.cards[id]?.[0]||PortalIndex.cards[id]?.[0]||String(id)
+ const rows=(p.played_cards||[]).map(c=>label(c.id)+' ×'+c.count)
+ const others=(p.other_destroyed||[]).map(c=>label(c.id)+' ×'+c.count)
+ const names=(p.dead_amulets||[]).map(label)
+ const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+ const text=[rows.length?'プレイ累計　'+rows.join('、'):'',names.length?'破壊アミュレット　'+names.join('、'):'',
+  others.length?'破壊（モデル対象外）　'+others.join('、'):''].filter(Boolean)
+ return text.length?more('取り込んだ履歴',text.map(t=>'<p>'+safe(t)+'</p>').join('')):''
+}
+function side(p,i){
+ return '<section><h2>'+(i?'相手':'自分')+'</h2><div class=flex>'+many(p,{turn:'ターン',hp:'体力',pp:'PP',maxpp:'最大PP',ep:'EP',sep:'SEP',extra:'追加PP可',evolved:'進化済',experiments:'実験体累計',experiment_storm:'実験体疾走'})+(i?field(p,'hand_size','手札枚数',null,0,9):'')+'</div>'+more('山札・墓場・連携・クレストなど',many(p,{deck_size:'山札',shadows:'墓場',max_hp:'最大体力',combo:'コンボ',rally:'連携',faith:'信仰',drakes:'ドレイク',acted:'アクト済',evidence_acted:'証拠アクト済'})+zone(p.crests,'crest','c'+i))+'<h2>場　<small>登場ターン・進化後の数値は手動指定</small></h2>'+zone(p.board,'board','b'+i)+more('破壊されたフォロワー（累計） '+p.destroyed.length+' 件','<small>消滅・手札戻しは除外。墓場は別に入力。追加後に破壊回数を調整できます。</small>'+zone(p.destroyed,'dead','dead'+i))+logSummary(p)+'</section>'
+}
+function render(){
+ let opened=[...document.querySelectorAll('#edit details')].map(e=>e.open)
+ callbacks=[]
+ $('mode').textContent=example?'例題を編集中':'手動入力'
+ $('edit').innerHTML='<section><div class=flex>'+field(d,'seat','',{0:'先攻',1:'後攻'})+field(d,'mulligan','マリガン')+'<small>先後変更時は追加PP・各ターンも確認。マリガン時は先後と手札4枚のみ使用</small></div><h2>手札　<small>左から順に追加 ／ 現コスト空欄で自動計算</small></h2>'+zone(d.hand,'hand','hand')+'</section>'+drawPanel()+d.players.map(side).join('')+'<section><h2>相手の直前ターンの使用カード（古い順）</h2>'+zone(d.history,'history','history')+'</section>'
+ $('deckSel').onchange=e=>{d.deck=e.target.value;for(let p of d.players)delete p._deck;update()}
+ document.querySelectorAll('#edit details').forEach((e,i)=>e.open=!!opened[i])
+ update()
+}
+const undoStack=[]
+let latest=null,observedBackup=null
+function restoreObserved(){if(observedBackup){d=observedBackup;observedBackup=null;undoStack.length=0;latest=null;render()}}
+function resetTurn(){
+ WBHybrid.reset();
+ WBReview.reset();
+ p4before=null; v8clear(); if($('p4result'))$('p4result').textContent='';
+ undoStack.length=0
+ observedBackup=null
+ latest=null
+}
+function controls(){
+ $('undo').disabled=!undoStack.length
+ $('applied').textContent=undoStack.length?'直前　'+undoStack.at(-1).text:''
+}
+function commit(steps){
+ const tracked=!!d._sync;if(tracked&&!observedBackup)observedBackup=structuredClone(d);
+ for(const s of steps){
+  undoStack.push({state:structuredClone(d),text:s.label+' '+s.notes.join(' ／ ')})
+  d=structuredClone(s.state);if(tracked){d=WBState.begin(d,'simulation');d._sync.mode='simulation';d._sync.reference=true}
+ }
+ render()
+}
+$('undo').onclick=()=>{
+ if(undoStack.length){let last=undoStack.pop(); d=last.state; if(d._sync?.mode==='observed')observedBackup=null; if('example' in last)example=last.example; render()}
+}
+function drawPanel(){
+ return '<section><h2>ドローとランダム効果</h2><small>実際に引いたカードを引いた順に指定できます。未指定のドローは下のデッキから仮定します。サーチ時は条件に合うカードを指定してください。</small><div class=flex><select id=deckSel>'+
+ ['w_zikkentai.json','p1.json','p2.json'].map(x=>'<option '+(x===(d.deck||"w_zikkentai.json")?'selected':'')+'>'+x+'</option>').join('')+
+ '</select>'+btn('別の仮結果を見る',()=>{d.seed=(d.seed||0)+1;for(let p of d.players)delete p._deck})+'</div>'+zone(d.draws,'draw','draw')+'</section>'
+}
+async function request(path,extra={}){
+ let res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...WBState.forInference(d),model:+$('model').value,...extra})})
+ let v=await res.json()
+ if(v.error)throw Error(v.error)
+ return v
+}
+async function applyMove(first){
+ if(window.WBLiveCapture?.blocked())return;
+ let seq=++serial
+ $('out').textContent='反映中…'
+ try{
+  let v=await request('/apply',{first})
+  if(seq!==serial)return
+  if(!v.steps.length)throw Error(v.notice||'反映できませんでした')
+  commit(v.steps)
+ }catch(e){
+  if(seq!==serial)return
+  display(latest)
+  $('failure').textContent=e.message
+ }
+}
+function estimateTurns(a,b){
+ const [me,foe]=d.players
+ if(!Number.isInteger(a)||a<1||a>9||b!==a-1+Number(d.seat))return null
+ if(a<me.turn||b<foe.turn||(a===me.turn&&b===foe.turn))return null
+ return [a,b]
+}
+function turnHint(){
+ const [me,foe]=d.players
+ if(d.mulligan||me.maxpp<=me.turn&&foe.maxpp<=foe.turn)return ''
+ const pair=estimateTurns(me.maxpp,foe.maxpp)
+ return '<div class="bad">現在は自分の'+me.turn+'ターン目（最大PP '+me.maxpp+'）です。超進化は'+(d.seat?'後攻6':'先攻7')+'ターン目からです。PPブーストがある場合は実際のターンを入力してください。'+
+ (pair?'<br><button id="fixTurns">自分'+pair[0]+'・相手'+pair[1]+'ターンに修正</button>':'両者のターンを確認してください。')+'</div>'
+}
+function display(v){
+ latest=v
+ $('mode').textContent=(example?'例題 ／ ':'')+'破壊履歴　'+({off:'モデル未対応',self:'自分のみ',both:'双方'})[v.history]
+ let r=v.rows
+ let h=(v.sync&&!v.sync.ready?'<div class=bad>参考推論・未確認の入力を含みます</div>':'')+'<div id=failure class=bad></div><div class=top><small>'+(v.lethal?(v.sync&&!v.sync.ready?'入力仮定上のリーサル（':'確定リーサル（')+v.steps.length+'手）':'推奨手')+'　NN選択確率 '+(100*r[0][1]).toFixed(2)+'%</small><b>'+r[0][0]+'</b>'
+ if(!d.mulligan)h+='<button data-move="'+r[0][2]+'">この手を反映</button>'
+ h+='</div>'
+ if(!d.mulligan){
+  h+='<h2>'+(v.lethal?'勝利までの手順':'ターン終了までの予測')+'</h2><small>'+(v.lethal?(v.sync&&!v.sync.ready?'未確定入力を仮定した勝利手順です。実戦の確定リーサルではありません。':'入力した局面で、未知のドローや乱数を使わずに勝利を確認しました。'):'確定リーサル未発見'+({time:'（時間上限）',nodes:'（探索数上限）',depth:'（手数上限）'}[v.status]||'')+'。NNによる予測例で、仮の山札・ランダム結果を含みます。')+'</small>'
+  v.steps.forEach((s,i)=>{
+   let [me,opp]=s.state.players
+   h+='<div class=step><b>'+(i+1)+'. '+s.label+'</b><div>残り '+me.pp+' PP　体力 '+me.hp+' / 相手 '+opp.hp+'　手札 '+s.state.hand.length+'</div>'
+   if(s.notes.length)h+='<div class=note>'+s.notes.join(' ／ ')+'</div>'
+   if(s.state.stop&&s.state.stop!=='ターン終了')h+='<b>'+s.state.stop+'</b>'
+   h+='<button data-prefix="'+(i+1)+'">ここまで反映</button></div>'
+  })
+  h+='<div class=bad id=notice></div>'
+ }else {
+  h+='<h2>初手4枚の推奨　'+(d.seat?'後攻':'先攻')+'</h2>'
+  h+=d.hand.map((card,j)=>{
+   const change=v.replace.includes(j)
+   return '<div class="verdict"><span class="'+(change?'swap':'hold')+'">'+(change?'交換':'キープ')+'</span>'+(j+1)+'　'+meta.cards[card.id][0]+'</div>'
+  }).join('')
+  h+='<small>左からの番号です。交換後は通常対戦の画面を取り込むか、手札を編集してマリガンを解除してください。</small>'
+ }
+ h+='<h2>現在の合法手　'+r.length+'件</h2><small>数値は方策の選択確率です。勝率や最善手の保証はありません。</small>'
+ let row=([a,p,id])=>'<div class=step><em>'+(100*p).toFixed(2)+'%</em>'+a+(d.mulligan?'':'<br><button data-move="'+id+'">反映</button>')+'</div>'
+ h+=r.slice(0,10).map(row).join('')
+ if(r.length>10)h+='<details><summary>残りの '+(r.length-10)+' 件を表示</summary>'+r.slice(10).map(row).join('')+'</details>'
+ $('out').innerHTML=turnHint()+h
+ if($('notice'))$('notice').textContent=v.notice
+}
+$('out').onclick=e=>{
+ let button=e.target.closest('button')
+ if(!button)return
+ if(button.id==='fixTurns'){
+  const pair=estimateTurns(...d.players.map(p=>p.maxpp))
+  if(!pair||d.mulligan)return
+  undoStack.push({state:structuredClone(d),example,text:'ターン数を修正'})
+  d.players.forEach((p,i)=>p.turn=pair[i]);WBState.edit(d,undoStack.at(-1).state)
+  render()
+  return
+ }
+ if(button.dataset.move!==undefined)applyMove(+button.dataset.move)
+ if(button.dataset.prefix)commit(latest.steps.slice(0,+button.dataset.prefix))
+ if(button.id==='resume'){
+  delete d.stop
+  d.history=[];d.draws=[]
+  for(let p of d.players)delete p._deck
+  render()
+ }
+}
+function update(){
+ let seq=++serial;clearTimeout(timer)
+ controls();renderSync();window.WB11?.refresh()
+ if(WBHybrid.sync(hybridOptions())){$('out').textContent=WBHybrid.active()?'実行確認シミュレーターを使用中。下のパネルで操作してください。':'旧局面での推論を停止中。実戦局面を再同期してください。';return}
+ if(window.WBLiveCapture?.blocked()){$('out').textContent=window.WBLiveCapture.reason();return}
+ if(d.stop){
+  $('out').innerHTML='<div class=top><b>'+d.stop+'</b></div><small>自分の手番のシミュレーションを終了しました。相手の行動や次ターン開始処理は自動実行しません。</small>'+(d.stop==='ターン終了'?'<button id=resume>次の局面を手入力する</button>':'')
+  return
+ }
+ $('out').textContent='計算中…'
+ if(d._sync&&!WBState.inspect(d).ready&&!d._sync.reference){window.WBMeasure10?.('blocked',{reason:'未確認項目'});$('out').textContent='未確認の項目があります。状態確認を行うか、上の「画面入力で参考推論を許可」を選択してください。';return}
+ if(document.querySelector('#edit input:invalid')){$('out').textContent='数値の空欄・範囲を確認してください';return}
+ timer=setTimeout(async()=>{
+  try{
+   const began=performance.now();
+   let v=await request('/rank',{capture_audit:$('rev12measure').checked})
+   if(seq===serial){
+    window.WBMeasure10?.('rank',{verification:v.verification,formal:!!d._sync&&!!v.sync?.ready&&!example,elapsed:performance.now()-began,legal:v.legal,state:WBState.forInference(d)});
+    display(v)
+   }
+  }catch(e){if(seq===serial){window.WBMeasure10?.('rank_error',{reason:e.message});$('out').textContent='入力を確認してください　'+e.message}}
+ },160)
+}
+$('demo').onclick=()=>{
+ window.WBLiveCapture?.manual();resetTurn();d=blank();example=true
+ Object.assign(d.players[0],{turn:7,pp:7,maxpp:7,hp:9,experiments:5,deck_size:23,ep:1})
+ Object.assign(d.players[1],{turn:6,maxpp:6,hp:12,deck_size:24,extra:false})
+ ;[10933110,10833310,10931110,10031310].forEach(i=>add(d.hand,'hand',i))
+ d.hand[1].boosts=5
+ add(d.players[0].board,'board',10931110);add(d.players[1].board,'board',10001110);render()
+}
+$('clearAll').onclick=()=>{accBase=null;accSteps=null;accClear();window.WBLiveCapture?.manual();resetTurn();d=blank();example=false;render()}
+// Phase 1 evidence review, independent of the Phase 0 audit.
+function renderSync(){
+ const h17=d._sync?.fields.history;
+ const ok17=h17?.status==='confirmed'&&WBState.eq(h17.value,d.history)&&!WBState.historyConflict?.(d);
+ $('logStatus17').textContent=d.mulligan?'初手':('相手 第'+d.players[1].turn+'ターン ／ '+
+   (ok17?'確認済み '+d.history.length+'件':d.history.length?'要確認 '+d.history.length+'件':'未取得'));
+
+ WBReview.render({state:()=>d,model:()=>+$('model').value,cards:()=>meta?.cards,download:downloadAudit,
+  resolve:(path,choice)=>{const before=structuredClone(d);WBState.resolve(d,path,choice);undoStack.push({state:before,example,text:'個体確認'});render()},
+  commit:(next,before)=>{d=next;undoStack.push({state:before,example,text:'例外項目の一括確認'});render()}});
+ const j=d._phase4;$('p4status').textContent=j?'観測 '+j.observations.length+'件 / 欠落 '+j.gaps.length+'件 / 履歴読取 '+j.logs.length+'件':'観測履歴なし';
+ const r=WBState.inspect(d),select=$('syncField'),old=select.value;
+ $('syncStatus').textContent=r.mode==='manual'?'手動局面（自動同期の保証なし）':r.mode==='simulation'?'予測局面（実対戦とは別）':r.mode==='restored'?'保存局面（現在の実戦と未照合）':r.ready?'全対象項目を確認済み（手動確認を含む）':'未確認 '+r.issues.length+'項目';
+ $('syncReference').checked=!!d._sync?.reference;$('syncReference').disabled=!d._sync;
+ $('syncSave').disabled=!d._sync;$('syncBack').disabled=!observedBackup;$('syncResume').disabled=r.mode!=='restored';
+ select.replaceChildren(...r.issues.map(x=>new Option(x.path+' ['+x.status+']',x.path)));if(r.issues.some(x=>x.path===old))select.value=old;
+ const cs=$('syncCandidate'),choice=$('syncChoice');cs.replaceChildren(...(r.candidates||[]).map(c=>new Option(c.path,c.path)));const choices=()=>{const c=(r.candidates||[]).find(c=>c.path===cs.value);choice.replaceChildren(...(c?.possible||[]).map(x=>new Option(x==='new'?'新しい個体':x,x)));$('syncResolve').disabled=!c||r.mode==='simulation'};cs.onchange=choices;choices();
+ $('syncCandidates').textContent=(r.candidates||[]).map(c=>c.path+' : '+c.possible.join(' / ')+' ('+c.reason+')').join('\n');
+ $('syncConfirm').disabled=!r.issues.length||r.mode==='simulation';$('syncField').onchange=()=>{let v=WBState.value(d,select.value);$('syncValue').value=JSON.stringify(v)};if(select.value)$('syncField').onchange();else $('syncValue').value='';
+}
+$('syncConfirm').onclick=()=>{try{const path=$('syncField').value;if(!path)return;const before=structuredClone(d),v=JSON.parse($('syncValue').value);if(!confirm(path+' = '+JSON.stringify(v)+' を実際の対戦情報として確認しますか？'))return;
+ if(!WBState.eq(WBState.value(d,path),v)){if(['hand','players.0.board','players.1.board'].includes(path))throw Error('カード列の変更は左の編集画面で行ってください');WBState.put(d,path,v);WBState.edit(d,before)}
+ WBState.review(d,[path]);undoStack.push({state:before,example,text:'状態確認 '+path});render();}catch(e){$('syncStatus').textContent=e.message}};
+$('syncResolve').onclick=()=>{try{if(!confirm('個体対応を確認しますか？属性は別途確認してください。'))return;const before=structuredClone(d);WBState.resolve(d,$('syncCandidate').value,$('syncChoice').value);undoStack.push({state:before,example,text:'個体対応を確認'});render()}catch(e){$('syncStatus').textContent=e.message}};
+$('syncReference').onchange=()=>{if(d._sync){d._sync.reference=$('syncReference').checked;update()}};
+$('syncSave').onclick=()=>downloadAudit('wb-advisor-state.json',WBState.save(d));
+$('syncFile').onchange=async()=>{try{const f=$('syncFile').files[0];if(!f)return;if(f.size>2*1024*1024)throw Error('ファイルが大きすぎます');const next=WBState.load(JSON.parse(await f.text()));if(!confirm('保存局面を読み込みますか？ 実対戦との同期は保証しません。'))return;resetTurn();d=next;example=false;render()}catch(e){$('syncStatus').textContent=e.message}};
+$('syncResume').onclick=()=>{if(d._sync?.mode==='restored'&&confirm('保存局面の全項目を現在の実対戦と再照合しますか？')){d=WBState.begin(d,'restored_recheck');render()}};
+$('syncBack').onclick=restoreObserved;
+// Phase 4: explicitly reviewed history and diagnostic engine reconciliation.
+let p4before=null;
+async function p4request(body){
+ const res=await fetch('/phase4',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const v=await res.json();if(v.error)throw Error(v.error);return v;
+}
+let accBase=null,accSteps=null,accLast=null,accEpoch=0;
+function accClear(){accLast=null;accEpoch++;$('v6accApply').disabled=$('v6accExport').disabled=true}
+$('v6accReset').onclick=()=>{accBase=null;accSteps=null;accClear();$('v6accResult').textContent='記録を破棄しました'};
+$('v6accBase').onclick=()=>{try{
+ if(!d._sync||d._sync.mode!=='observed'||d.mulligan||d.stop||WBHybrid.active())throw Error('実対戦の確認済み通常局面を保存してください');
+ if(!confirm('現在の局面を同じ対戦の開始点として保存しますか？ 未確認の累積値は利用しません。'))return;
+ accBase=structuredClone(d);accSteps=null;accClear();$('v6accResult').textContent='開始点保存済み。次の自ターンで照合してください';
+ }catch(e){$('v6accResult').textContent=e.message}};
+$('v6accReplay').onclick=()=>{try{
+ const c=WBHybrid.inspect().closed;
+ if(WBHybrid.active()||!c?.before?._sync||c.state?.stop!=='ターン終了'||c.completed!==c.steps.length)throw Error('実行確認シミュレーターの自ターン終了記録が必要です');
+ if(!confirm('自ターンの行動・手動結果が全て実戦と一致していますか？ 相手ターン以降のイベントだけを入力します。'))return;
+ accBase=structuredClone(c.before);accSteps=structuredClone(c.steps);accClear();$('v6accResult').textContent='自ターン終了記録を保存。照合時にサーバーで再実行します';
+ }catch(e){$('v6accResult').textContent=e.message}};
+$('v6accImport').onclick=()=>{try{
+ if(!accBase||!d._sync||d._sync.mode!=='observed'||d.mulligan||d.stop||WBHybrid.active()||d.seat!==accBase.seat||d.players.some((p,i)=>p.turn!==accBase.players[i].turn+1))throw Error('同じ対戦の次の自ターン局面が必要です');
+ const rec=d._sync.fields.history,t= d._phase4?.turns?.['1:'+d.players[1].turn];
+ if(rec?.status!=='confirmed'||!WBState.eq(rec.value,d.history)||!t?.complete||!WBState.eq(WBHistory.ordered(t),d.history))throw Error('相手の順序付き履歴を先に全件確認してください');
+ const j=JSON.parse($('v6accJournal').value);
+ if(!Array.isArray(j.events)||j.events.length||!Array.isArray(j.complete_fields)||j.complete_fields.length)throw Error('既存の記録を上書きしません。空のJSONを用意してください');
+ if(!confirm('同じ対戦の相手履歴を下書きにしますか？ 召喚・破壊などを実際の順序で追記し、全体の完全性は別途確認してください。'))return;
+ j.events=d.history.map((r,i)=>({seq:i+1,event_id:'opp-play-'+(i+1),kind:'play',confirmed:true,side:1,id:r.id,form:r.form,pp:r.pp}));
+ $('v6accJournal').value=JSON.stringify(j,null,2);accClear();$('v6accResult').textContent='プレイ履歴のみ下書きにしました。累積値はまだ確定しません';
+ }catch(e){$('v6accResult').textContent=e.message}};
+
+let bridgeData=null,bridgeStamp=null,bridgeState=null,bridgeBase=null,bridgeSession=null;
+const bridgeNames={enter:'登場',leave:'退場',popup:'カード表示',gap:'欠落',summon:'効果召喚',played_entry:'プレイによる登場',destroy:'破壊',banish:'消滅',bounce:'回収',transform:'変身',play:'プレイ',fuse:'融合'};
+function bridgeCurrent(){
+ const ev=window.WBEventCapture?.export(),hist=window.WBOppHistoryCapture?.export();
+ return WBEventBridge.candidates(ev,hist);
+}
+function bridgeSelect(){
+ const c=bridgeData?.candidates[Number($('v6bridgePick').value)];
+ $('v6bridgeKind').replaceChildren(new Option('原因未確認',''));
+ $('v6bridgeInstance').value='';$('v6bridgePP').value='';$('v6bridgeForm').value='';
+ if(c){for(const k of c.options)$('v6bridgeKind').add(new Option(bridgeNames[k]||k,k));}
+ $('v6bridgeAppend').disabled=!c;
+}
+$('v6bridgePick').onchange=bridgeSelect;
+$('v6bridgeRead').onclick=()=>{try{
+ bridgeData=null;bridgeStamp=null;bridgeState=null;$('v6bridgeAppend').disabled=true;
+ if(!accBase||!d._sync||d._sync.mode!=='observed'||d.mulligan||d.stop||WBHybrid.active()||d.seat!==accBase.seat||d.players.some((p,i)=>p.turn!==accBase.players[i].turn+1))throw Error('開始点と同じ対戦の次の自ターン局面が必要です');
+ const v=bridgeCurrent();if(!confirm('最新の映像候補は、保存した開始点と同じ対戦の相手ターンですか？'))return;
+ bridgeData=v;bridgeStamp=JSON.stringify(v);bridgeState=structuredClone(d);bridgeBase=JSON.stringify([accBase,accSteps]);bridgeSession=window.WBEventCapture?.session?.();
+ $('v6bridgePick').replaceChildren();
+ v.candidates.forEach((c,i)=>$('v6bridgePick').add(new Option(`${i+1}. ${bridgeNames[c.type]} ${c.side==null?'':c.side===0?'自分':'相手'} ${c.id?(window.PortalIndex?.cards?.[c.id]?.[0]||c.id):''} / ${c.detail}`,String(i))));
+ $('v6bridgeIndex').value=JSON.parse($('v6accJournal').value).events.length;
+ $('v6bridgeStatus').textContent=`${v.candidates.length}件（すべて未確定）。${v.warning} 完全性は保証しません。`;
+ bridgeSelect();
+ }catch(e){$('v6bridgeStatus').textContent=e.message}};
+$('v6bridgeAppend').onclick=()=>{try{
+ if(!bridgeData||!accBase||JSON.stringify([accBase,accSteps])!==bridgeBase||window.WBEventCapture?.session?.()!==bridgeSession||!WBState.eq(bridgeState,d)||JSON.stringify(bridgeCurrent())!==bridgeStamp||WBHybrid.active())throw Error('局面または映像記録が変わりました。候補を再取得してください');
+ const c=bridgeData.candidates[Number($('v6bridgePick').value)],kind=$('v6bridgeKind').value;
+ if(!kind||!c)throw Error('実際の原因を選択してください');
+ const raw=$('v6bridgePP').value,idx=$('v6bridgeIndex').value;
+ if(idx==='')throw Error('挿入位置を指定してください');
+ if(!confirm('このイベントの原因・個体・順序を実際に確認しましたか？ 観測候補の転記のみで、状態は更新しません。'))return;
+ const j=WBEventBridge.append(JSON.parse($('v6accJournal').value),c,{kind,reviewed:true,instance:$('v6bridgeInstance').value,form:$('v6bridgeForm').value,pp:raw===''?null:Number(raw)},Number(idx));
+ $('v6accJournal').value=JSON.stringify(j,null,2);accClear();$('v6bridgeIndex').value=Number(idx)+1;
+ $('v6bridgeStatus').textContent='転記済み。完全性の申告を解除しました。イベント順序と欠落を確認してください。';
+ }catch(e){$('v6bridgeStatus').textContent=e.message}};
+
+$('v6accJournal').oninput=accClear;
+$('v6accCheck').onclick=async()=>{try{
+ accClear();const epoch=accEpoch;
+ if(!accBase||!d._sync||d._sync.mode!=='observed'||d.mulligan||d.stop||WBHybrid.active())throw Error('開始点と次の実対戦局面が必要です');
+ if(!confirm('同じ対戦の次の自ターンですか？ イベントと完全性の申告を確認しましたか？'))return;
+ const observed=structuredClone(d),raw=$('v6accJournal').value,j=JSON.parse(raw);
+ const v=await p4request({operation:accSteps?'accumulate_replay':'accumulate',before:accBase,...(accSteps?{steps:accSteps}:{}),events:j.events,complete_fields:j.complete_fields,observed});
+ if(epoch!==accEpoch||!WBState.eq(observed,d)||raw!==$('v6accJournal').value)return;
+ accLast={before:structuredClone(accBase),steps:structuredClone(accSteps),observed,journal:j,result:v,raw};
+ $('v6accResult').textContent=JSON.stringify(v,null,2);
+ $('v6accApply').disabled=!v.changes.length;$('v6accExport').disabled=false;
+ }catch(e){$('v6accResult').textContent=e.message}};
+$('v6accExport').onclick=()=>{if(accLast)downloadAudit('wb-accumulate.json',accLast)};
+$('v6accApply').onclick=async()=>{try{
+ const r=accLast;if(!r||!r.result.changes.length||WBHybrid.active()||!WBState.eq(r.observed,d)||r.raw!==$('v6accJournal').value)throw Error('局面・記録が変わりました。再照合してください');
+ if(!confirm('表示された候補の全値と観測の完全性を実対戦情報として確認しますか？'))return;
+ const epoch=accEpoch,before=structuredClone(d);
+ const res=await fetch('/phase5',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'apply',state:before,changes:r.result.changes,revision:before._sync.revision})});
+ const v=await res.json();if(v.error)throw Error(v.error);
+ if(epoch!==accEpoch||!WBState.eq(before,d)||WBHybrid.active())throw Error('局面更新済み。再照合してください');
+ d=v.state;undoStack.push({state:before,example,text:'累積情報の手動確認'});accClear();render();$('v6accResult').textContent='確認した候補のみ反映しました';
+ }catch(e){$('v6accResult').textContent=e.message}};
+$('logOpen17').onclick=()=>BattleLog.open17(d._sync?.fields.history?.source==='reviewed_ordered_history'?BattleLog.text17(d.history):'');
+$('oppOpen17').onclick=()=>BattleLog.open17($('oppLogText').value,$('oppLogReverse').checked);
+$('p4from').onclick=()=>{$('p4history').value=JSON.stringify(d.history,null,2);$('p4result').textContent='元コスト補完を含む候補です。実際の支払PPと形態を確認してください。'};
+$('p4apply').onclick=async()=>{try{
+ if(!d._sync||d._sync.mode!=='observed'||d.mulligan||window.WBLiveCapture?.inspect().side==='opp')throw Error('自分の手番の実対戦状態で確認してください');
+ const before=structuredClone(d),turn=d.players[1].turn,rows=JSON.parse($('p4history').value);
+ const v=await p4request({operation:'history',rows});
+ if(!WBState.eq(before,d))throw Error('局面が変わりました。再確認してください');
+ if(!confirm('相手第'+turn+'ターンの全'+v.rows.length+'件を、順序・実消費PP・形態まで確認しましたか？'))return;
+ let next=WBHistory.commit17(d,turn,v.rows,WBState,d._sync.reference);
+ undoStack.push({state:before,example,text:'Phase 4 確定履歴'});d=next;render();
+ }catch(e){$('p4result').textContent=e.message}};
+$('p4export').onclick=()=>downloadAudit('wb-phase4-history.json',d._phase4||WBHistory.fresh());
+$('p4before').onclick=()=>{if(window.WBLiveCapture?.inspect().side==='opp'||d._sync?.mode==='simulation'){ $('p4result').textContent='自分の手番の実局面を選択してください';return}p4before=structuredClone(d);$('p4result').textContent='実行前局面を保存しました（未確認状態では照合不可）';};
+$('p4legal').onclick=async()=>{try{
+ if(!p4before)throw Error('先に実行前局面を保存してください');
+ const v=await p4request({operation:'legal',before:p4before});$('p4result').textContent=JSON.stringify(v.actions,null,2)
+ }catch(e){$('p4result').textContent=e.message}};
+$('p4eventApply').onclick=()=>{try{
+ if(d._sync?.mode!=='observed')throw Error('実対戦の状態追跡が必要です');
+ const x=JSON.parse($('p4event').value),before=structuredClone(d);
+ if(!confirm('実際に観測した変化のみを反映します。\n'+JSON.stringify(x)))return;
+ const e={id:'manual-'+Date.now()+'-'+d._sync.revision,type:x.type,revision:d._sync.revision,source:'manual_observation',patches:x.patches};
+ const next=WBState.event(d,e);
+ WBHistory.attachLog(next,'observed_event',null,e,true);undoStack.push({state:before,example,text:'Phase 4 実測イベント'});d=next;render();
+ }catch(e){$('p4result').textContent=e.message}};
+$('p4compare').onclick=async()=>{try{
+ if(!p4before)throw Error('先に実行前局面を保存してください');
+ const v=await p4request({operation:'preview',before:p4before,action:JSON.parse($('p4action').value),observed:structuredClone(d),paths:$('p4paths').value.trim().split(/\s+/),known_draws:JSON.parse($('p4draws').value||'[]')});
+ $('p4result').textContent=JSON.stringify({status:v.status,reason:v.reason,compared:v.compared,public_play:v.public_play,warning:v.warning},null,2)
+ }catch(e){$('p4result').textContent=e.message}};
+$('p4candidates').onclick=async()=>{try{
+ if(!p4before)throw Error('先に実行前局面を保存してください');
+ const v=await p4request({operation:'candidates',before:p4before,observed:structuredClone(d),paths:$('p4paths').value.trim().split(/\s+/)});
+ $('p4result').textContent=JSON.stringify(v,null,2)
+ }catch(e){$('p4result').textContent=e.message}};
+// Stage8 Rev2: explicitly scoped diagnostic, never apply to WBState.
+let v8base=null,v8last=null,v8epoch=0,v8busy=false,v8hint=null,v8drawHint=null;
+function v8clearDrawHint(){v8drawHint=null;$('v8drawTransfer').disabled=true;$('v8drawInfo').textContent='映像ドロー候補なし';}
+function v8clear(){v8clearDrawHint();v8hint=null;$('v8estimate').checked=false;$('v8estimateInfo').textContent='映像推定なし';v8base=null;v8last=null;v8epoch++;$('v8export').disabled=true;$('v8request').value='{"observations":[],"targets":[]}';$('v8result').textContent='';$('v8turn0').value=$('v8turn1').value=$('v8count').value=$('v8extra').value='';$('v8hintMode').value='range';$('v8draws').value='';$('v8frameinfo').textContent='中間観測 0件';}
+$('v8reset').onclick=v8clear;
+$('v8base').onclick=()=>{try{
+ if(example||!d._sync||!WBState.inspect(d).ready||d.mulligan||d.stop||WBHybrid.active()||WBLiveCapture.inspect().side==='opp')throw Error('実対戦の確認済み自ターン局面が必要です');
+ if(!confirm('現在は自分の手番ですか？ この対戦の行動前局面を保存します。'))return;
+ v8clear();v8base={state:WBState.forInference(d),at:Date.now()};const mark=window.WBEventCapture?.checkpoint();v8base.mark=WBCount8.baselineMatches(mark,v8base.state)?mark:null;$('v8estimateInfo').textContent=v8base.mark?'映像開始点を保存':'映像開始点なし（従来探索可）';$('v8result').textContent='開始局面保存済み。行動後の新しい画像で候補を転記してください。';
+ }catch(e){$('v8result').textContent=e.message}};
+window.WBSearch8Draft=(snapshot,at,estimate=null,drawHint=null)=>{
+ if(!v8base||v8base.state.seat!==d.seat||d.mulligan||WBHybrid.active())throw Error('先に同じ対戦の開始局面を保存してください');
+ if(!Number.isFinite(at)||at<v8base.at)throw Error('開始局面を保存した後で新しく撮影してください');
+ if(!confirm('行動後の同じ自ターンの新しい画像ですか？ 画像候補を探索欄に転記します（局面は変更しません）。'))return false;
+ const previous=JSON.parse($('v8request').value),frames=previous.frames||[];
+ if(!Array.isArray(frames)||frames.length>8||frames.some(f=>!Number.isInteger(f.at)||f.at<v8base.at||f.at>=at))throw Error('中間観測より後の画像を撮影してください');
+ const req={...WBSearch8.draft(snapshot,meta.cards),frames,at};
+ v8hint=estimate?{at,estimate}:null;$('v8estimate').checked=false;$('v8estimateInfo').textContent=estimate?(estimate.count==null?'映像推定保留：'+estimate.reason:'推定 '+estimate.count+'行動（未確定）'+(estimate.range?'／試験区間 '+estimate.range.join('〜'):'')):'映像推定なし';
+ $('v8count').value=$('v8extra').value='';if(typeof snapshot.extraIcon?.value==='boolean')$('v8extra').value=String(snapshot.extraIcon.value);$('v8frameinfo').textContent='中間観測 '+frames.length+'件';
+ // Turn values are not copied from the baseline. User supplies explicit observations if missing.
+ $('v8request').value=JSON.stringify(req,null,2);v8clearDrawHint();
+ // Old uncertain sequences cannot be reused with a newer endpoint.
+ try{if(Array.isArray(JSON.parse($('v8draws').value||'[]')[0]))$('v8draws').value='';}catch(e){}
+ if(drawHint){
+  const deck=v8base.mark?.values?.['p0.deck_size'];
+  if(!Number.isInteger(deck)||deck!==v8base.state.players[0].deck_size)drawHint={status:'unknown',reason:'開始山札枚数の照合不足',ids:[],evidence:[]};
+  $('v8drawInfo').textContent=drawHint.reason+'\n'+JSON.stringify(drawHint.evidence,null,2);
+  if(drawHint.status==='candidate'&&drawHint.ids.length&&drawHint.ids.every(id=>meta.cards[id])){v8drawHint={at,base:v8base,ids:drawHint.ids.slice()};$('v8drawInfo').textContent+='\n順序候補：'+drawHint.ids.map(id=>meta.cards[id][0]+' ('+id+')').join(' → ');$('v8drawTransfer').disabled=false;}
+  if(drawHint.status==='orders'&&Array.isArray(drawHint.orders)&&drawHint.orders.length>=2&&drawHint.orders.every(a=>Array.isArray(a)&&a.every(id=>meta.cards[id]))){v8drawHint={at,base:v8base,orders:structuredClone(drawHint.orders)};$('v8drawInfo').textContent+='\n複数順序候補（独立試験）：'+JSON.stringify(drawHint.orders);$('v8drawTransfer').disabled=false;}
+ }
+ $('phase4Panel').open=$('v8searchPanel').open=true;
+ v8last=null;v8epoch++;$('v8export').disabled=true;$('v8result').textContent='画像候補を転記しました。両者のターン番号を確認して追記し、補完対象を選んでください。'+(typeof snapshot.extraIcon?.value==='boolean'?' 追加PP見本候補を選択欄に表示中。実画像を確認してから追記してください（未反映）。':'');return true;
+};
+$('v8liveDraft').onclick=()=>{try{
+ if(!v8base?.mark)throw Error('連続取得中に確認済み開始局面を保存してください');
+ const x=WBEventCapture.draft(v8base.mark);window.WBSearch8Draft(x.snapshot,x.at,x.estimate,x.drawHint);
+ }catch(e){$('v8result').textContent=e.message}};
+$('v8drawTransfer').onclick=()=>{try{
+ const h=v8drawHint,r=JSON.parse($('v8request').value);
+ if(!h||h.base!==v8base||r.at!==h.at||!v8base.mark||v8base.mark.session!==WBEventCapture.session())throw Error('新しい連続映像の候補を転記してください');
+ if(!confirm(h.orders?'全件が通常ドローで、カードIDと枚数が正しいことを確認しましたか？ 順序は仮説として試験します。':'表示した全件が通常ドローであること、順序とIDを実映像で確認しましたか？ 既存入力を置き換えます。'))return;
+ $('v8draws').value=JSON.stringify(h.orders||h.ids);$('v8draws').oninput();$('v8drawTransfer').disabled=true;
+ }catch(e){$('v8result').textContent=e.message}};
+$('v8estimate').onchange=()=>{v8epoch++;v8last=null;$('v8export').disabled=true;$('v8result').textContent='探索設定変更：再探索してください'};
+$('v8append').onclick=()=>{try{
+ if(!v8base)throw Error('開始局面が必要です');
+ const r=JSON.parse($('v8request').value),frames=r.frames||[],count=$('v8count').value;
+ if(!Array.isArray(frames)||frames.length>=8||!Number.isInteger(r.at)||r.at<v8base.at||frames.some(f=>!Number.isInteger(f.at)||f.at>=r.at))throw Error('新しい中間画像が必要です（最大8件）');
+ if(!Array.isArray(r.observations)||![0,1].every(i=>r.observations.some(x=>x.path===`players.${i}.turn`&&x.confirmed===true&&x.values.length===1&&x.values[0]===v8base.state.players[i].turn)))throw Error('中間画像の両者のターン番号を確認してください');
+ if(!confirm('同じ自ターンの安定した画面ですか？ 中間観測として保存し、次の画像を撮影します。'))return;
+ const f={at:r.at,observations:r.observations};if(count!=='')f.action_count=+count;
+ const next={frames:[...frames,f],observations:[],targets:[]};$('v8request').value=JSON.stringify(next,null,2);$('v8count').value=$('v8extra').value='';$('v8request').oninput();$('v8result').textContent='中間観測を保存しました。次の画像を転記してください。';
+ }catch(e){$('v8result').textContent=e.message}};
+$('v8run').onclick=async()=>{if(v8busy)return;try{
+ if(!v8base||example||d.mulligan||d.stop||WBHybrid.active()||v8base.state.seat!==d.seat||WBLiveCapture.inspect().side==='opp')throw Error('同じ対戦・自ターンの開始局面を保存してください');
+ if(!confirm('開始局面と観測は同じ対戦の同一自ターンですか？ 候補だけを表示します。'))return;
+ const drawRaw=$('v8draws').value,draws=JSON.parse(drawRaw.trim()||'[]');
+ const validDraw=a=>Array.isArray(a)&&a.length<=9&&a.every(x=>Number.isInteger(x)&&x>0),multi=Array.isArray(draws)&&Array.isArray(draws[0]);
+ if(multi?draws.length<2||draws.length>8||!draws.every(a=>validDraw(a)&&a.length):!validDraw(draws))throw Error('ドローID配列または最大8順序候補を指定してください');
+ if(draws.length&&!confirm(multi?'全候補が同じ実測通常ドローID・枚数で、順序のみ不明ですか？ 独立試験として探索します。':'開始から最終観測までの自分の通常ドロー全'+draws.length+'枚を、順序とIDまで実測確認しましたか？'))return;
+ const epoch=++v8epoch,base=v8base,raw=$('v8request').value,req=JSON.parse(raw),depth=+$('v8depth').value,count=$('v8count').value,now=structuredClone(d);
+ v8last=null;$('v8export').disabled=true;v8busy=true;$('v8run').disabled=true;$('v8result').textContent='候補探索中…';
+ if(req.frames?.length&&(!Number.isInteger(req.at)||req.at<base.at||req.frames.some(f=>!Number.isInteger(f.at)||f.at<base.at||f.at>=req.at)))throw Error('開始局面以降の時系列画像が必要です');
+ const hint=$('v8estimate').checked&&count===''&&v8hint?.at===req.at?v8hint.estimate.count:null;
+ const body={operation:'search_observations',public_random:$('v8random').checked,before:base.state,observations:req.observations,targets:req.targets,depth,frames:req.frames,at:req.at,action_count:count===''?null:+count,known_draws:multi?[]:draws};if(multi)body.draw_order_candidates=draws;
+ if(Number.isInteger(hint)&&hint>=1&&hint<=depth){
+  if($('v8hintMode').value==='exact')body.estimated_action_count=hint;
+  else body.estimated_action_range=[hint,Math.min(depth,hint+1)];
+ }
+ const result=await p4request(body);
+ if(epoch!==v8epoch||base!==v8base||raw!==$('v8request').value||depth!==+$('v8depth').value||count!==$('v8count').value||drawRaw!==$('v8draws').value||!WBState.eq(now,d))return;
+ window.WBMeasure10?.('search',{status:result.status,stats:result.stats,elapsed:result.elapsed_ms,suggestions:result.suggestions});
+ v8last={request:body,result};$('v8result').textContent=JSON.stringify(result,null,2);$('v8export').disabled=false;
+ }catch(e){$('v8result').textContent=e.message}finally{v8busy=false;$('v8run').disabled=false}};
+$('v8turnSet').onclick=()=>{try{const inputs=[$('v8turn0').value,$('v8turn1').value];if(inputs.some((v,i)=>v===''||!Number.isInteger(+v)||+v<(i===0?1:0)||+v>999))throw Error('両者の実際のターン番号を入力してください');const r=JSON.parse($('v8request').value);if(!Array.isArray(r.observations))throw Error('観測候補形式不正');r.observations=r.observations.filter(x=>!['players.0.turn','players.1.turn'].includes(x.path));inputs.forEach((v,i)=>r.observations.unshift({path:'players.'+i+'.turn',values:[+v],confirmed:true}));$('v8request').value=JSON.stringify(r,null,2);$('v8request').oninput();}catch(e){$('v8result').textContent=e.message}};
+$('v8extraSet').onclick=()=>{try{const v=$('v8extra').value,r=JSON.parse($('v8request').value);if(!v8base||!Number.isInteger(r.at)||r.at<v8base.at||!Array.isArray(r.observations))throw Error('開始局面と新しい画像候補を転記してください');if(v!==''&&!confirm('この行動後画像の自分の追加PP使用可否を実際に確認しましたか？'))return;r.observations=r.observations.filter(x=>x.path!=='players.0.extra');if(v!=='')r.observations.push({path:'players.0.extra',values:[v==='true'],confirmed:true});$('v8request').value=JSON.stringify(r,null,2);$('v8request').oninput();}catch(e){$('v8result').textContent=e.message}};
+$('v8random').onchange=$('v8draws').oninput=$('v8request').oninput=$('v8depth').onchange=$('v8count').onchange=$('v8hintMode').onchange=$('v8estimate').onchange=()=>{try{$('v8frameinfo').textContent='中間観測 '+(JSON.parse($('v8request').value).frames||[]).length+'件'}catch(e){$('v8frameinfo').textContent='JSON形式不正'}v8epoch++;v8last=null;$('v8export').disabled=true;$('v8result').textContent='観測変更：再探索してください';};
+$('v8export').onclick=()=>{if(v8last)downloadAudit('wb-vision8-search.json',v8last)};
+// Phase 0 audit is intentionally independent from rank/apply and preview.
+let auditRef=null,auditLast=null,auditBusy=false
+function downloadAudit(name,data){
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+$('auditFile').onchange=async()=>{
+ auditRef=null;auditLast=null;$('auditSave').disabled=true
+ try{const f=$('auditFile').files[0];if(!f)return;if(f.size>60*1024*1024)throw Error('ファイルが大きすぎます');const r=JSON.parse(await f.text());if(r.format!=='wb-advisor-audit-v1')throw Error('監査JSONではありません');auditRef=r;$('auditResult').textContent='参照を読み込みました: '+r.source+' / '+r.model.file}catch(e){$('auditResult').textContent=e.message}
+}
+async function runAudit(op){
+ if(auditBusy)return;if(op!=='current'&&!auditRef){$('auditResult').textContent='参照JSONを選択してください';return}
+ auditBusy=true;auditLast=null;$('auditSave').disabled=true;$('auditResult').textContent='CPUで監査中…'
+ try{
+ const body={operation:op,model:+$('model').value,position:structuredClone(d)};if(op!=='current')body.reference=auditRef
+ const res=await fetch('/audit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const v=await res.json();if(v.error)throw Error(v.error)
+ auditLast=v;$('auditSave').disabled=false
+ const a=v.actual,c=v.comparison,m=a.model
+ $('auditResult').textContent=['モデル: '+m.file,'SHA-256: '+m.sha256,'API / Linear / Embedding: '+m.api_width+' / '+m.linear_width+' / '+m.embedding_dim,'スキーマ: '+m.schema_status+' / '+a.schema.sha256,'合法手: '+a.transition.actions.length,'CPU照合: '+JSON.stringify(a.fast_cpu),c?'完全一致: '+(c.pass?'PASS':'差異あり')+' / NN入力・出力一致: '+(c.feature_pass?'PASS':'差異あり')+'\n'+JSON.stringify(c,null,2):'現在の局面を保存できます。'].join('\n')
+ if(op==='current')downloadAudit('wb-advisor-input.json',a)
+ }catch(e){$('auditResult').textContent='監査失敗: '+e.message}finally{auditBusy=false}
+}
+$('auditExport').onclick=()=>runAudit('current');$('auditCompare').onclick=()=>runAudit('compare');$('auditReplay').onclick=()=>runAudit('replay');$('auditSave').onclick=()=>{if(auditLast)downloadAudit('wb-advisor-audit-result.json',auditLast)}
+$('auditLoad').onclick=()=>{if(!auditRef?.editor){$('auditResult').textContent='編集局面がありません';return}if(!confirm('現在の編集局面を参照の復元候補に置換します。実戦同期ではありません。'))return;resetTurn();d=structuredClone(auditRef.editor);example=true;render();$('auditResult').textContent='参照の編集局面を読み込みました。比較で復元差を確認してください。'}
+$('model').onchange=update
+function hybridOptions(){return {state:()=>d,model:()=>+$('model').value,cards:()=>meta?.cards,download:downloadAudit,update,importHand:(hand,identities,links=[])=>{
+ const before=structuredClone(d);if(!d._sync||d._sync.mode!=='observed')return;
+ d.hand=hand.map((h,i)=>({...structuredClone(h),_instance:before.hand[i]._instance}));
+ if(identities&&!WB12.transfer(d,identities,links)){d=before;alert('個体IDが既存の場と競合しました。状態確認から手札を確認してください。');return}
+ WBState.edit(d,before,'hybrid_handoff_candidate');
+ const preserved=WBState.fields(d).filter(p=>before._sync.fields[p]?.status==='confirmed'&&WBState.eq(before._sync.fields[p].value,WBState.value(d,p))&&
+  (p.startsWith('hand.')||links.some(l=>p.startsWith('players.'+l.side+'.board.'+l.i+'.'))));
+ for(const p of preserved)d._sync.fields[p]=before._sync.fields[p];
+ // Keep independent confirmations.
+ for(const path of WBState.fields(d).filter(x=>x.startsWith('hand.'))){
+  const rec=d._sync.fields[path];if(rec.status!=='confirmed')rec.status='estimated';
+ }
+ undoStack.push({state:before,example,text:'前ターン手札候補'});render()
+ }}}
+WBHybrid.init(hybridOptions());
+fetch('/meta').then(r=>r.json()).then(m=>{meta=m;m.models.forEach(n=>$('model').add(new Option(n,$('model').length)));render();$('importPosition').disabled=$('liveStart').disabled=$('liveVideo').disabled=false;$('liveNative').hidden=$('liveNative').disabled=!m.native_enabled})
+</script>
+<dialog id="scan" aria-labelledby="scanTitle">
+ <div class="scanHead">
+  <div><strong id="scanTitle">画面から入力</strong><span id="capSize"></span><button id="exportFrame" type="button" hidden>取得画像をPNG保存</button></div>
+  <div class="scanTools">
+   <select id="capMode" aria-label="画面の種類" hidden><option value="opening">マリガン</option><option value="battle">通常対戦</option><option value="scroll">スクロール読取</option><option value="log">ログを手動指定</option><option value="manual">手動で枠を指定</option></select>
+   <label for="vision8Mode">制約認識（試験）</label><select id="vision8Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="guard">矛盾保留</option></select> <label for="vision4NumberMode">数字認識（試験）</label><select id="vision4NumberMode"><option value="cost" selected>手札コスト補完（既定）</option><option value="off">従来</option><option value="shadow">比較のみ</option><option value="template">数字テンプレート補完</option></select> <label for="vision4Mode">位置認識（試験）</label><select id="vision4Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="strict">背景差分</option><option value="layout">背景差分＋配置</option></select> <label for="vision3Mode">カード検索（試験）</label><select id="vision3Mode" aria-label="カード検索方式"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="conservative">厳格併用</option><option value="patch">パッチ照合・未判定補完（試験）</option></select><button id="vision3Orb" type="button" title="切り出し画像をローカルPythonに渡して照合。値の自動変更はしません。">局所特徴照合</button>
+   <button id="capShare" class="primary">ウィンドウを選択</button>
+   <button id="capNext" hidden>もう一度撮影</button>
+   <button id="capWatch" hidden>ログ連続撮影</button>
+   <button id="capStop" hidden>共有を停止</button>
+   <button id="capFile">画像を追加</button><input id="capPick" multiple type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+   <button id="capClose" aria-label="閉じる">✕</button>
+  </div>
+ </div>
+ <div id="capMsg" role="status" aria-live="polite">自分の手番で、演出が終わった画面を取り込んでください。</div>
+ <div class="scanBody">
+  <div class="scanLeft">
+   <div id="capStage">
+    <div id="capStart">
+     <svg width="62" height="54" viewBox="0 0 62 54" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="3" width="56" height="38" rx="5"/><path d="M20 51h22M31 41v10M17 19v-6h7m14 0h7v6m0 6v6h-7m-14 0h-7v-6"/></svg>
+     <h2>マリガン・対戦画面を取り込む</h2>
+     <p>1920 × 1080 のフルスクリーンを基準に認識します。<br>「ウィンドウを選択」でゲーム画面を共有するか、<br>スクリーンショットをここにドロップしてください。<br>バトルログは複数の画像をまとめて追加できます。</p>
+     <p><kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> で撮影し、<kbd>Ctrl</kbd> + <kbd>V</kbd> で貼り付けもできます。</p>
+    </div>
+    <div id="capFrame" hidden><canvas id="capImage"></canvas><div id="capRects"></div></div>
+   </div>
+   <div id="capHint"></div>
+   <div class="scanSub"><button id="logMode" hidden>ログを手動指定</button><span id="capInfo"></span><button id="capCorrections">修正データを保存</button><button id="vision8ClearCorrections" type="button">修正記録のみ消去</button><button id="vision8Load" type="button">評価済み数字見本を読込</button><input id="vision8Model" type="file" accept=".json" hidden><button id="vision8Clear" type="button">見本解除</button><small id="vision8Status"></small><button id="vision8SearchDraft" type="button">探索用画像候補を転記</button><button id="capForget">登録を消去</button></div>
+   <small>画像・動画はこのタブ内で処理します。連続取得中に手動確認画面を開くと一時停止し、閉じても共有を維持します。</small>
+  </div>
+  <div class="scanRight">
+   <nav id="capTabs" aria-label="読み取り対象"></nav>
+   <details id="v8iconPanel"><summary>追加PPアイコン認識（試験・見本登録）</summary>
+<small>自分の手番・1920×1080の通常対戦画像のみ。アイコン全体を含む固定枠をゲーム画面左上からのピクセル座標で入力。使用前後で同じ枠を使い、異なる撮影画像から各2枚以上登録します。候補は確認後に探索に転記してください。見本はページを閉じると消えます。</small><div class="flex"><input id="v8iconRect" placeholder="x,y,w,h" aria-label="追加PPアイコン座標"><button id="v8iconYes" type="button">使用可の見本を登録</button><button id="v8iconNo" type="button">使用不可の見本を登録</button><button id="v8iconClear" type="button">見本消去</button></div><small id="v8iconStatus">見本未登録</small><canvas id="v8iconPreview" width="1" height="1" style="max-width:180px;display:block"></canvas></details><div id="capEditor"></div>
+  </div>
+ </div>
+ <div class="scanFoot">
+  <div><div id="capSummary"></div><small id="capNote">未認識値は未確認として保持します。カード個体候補と融合・ブースト・付与能力を反映後に確認してください。</small></div>
+  <div class="scanTools"><button id="capCancel">キャンセル</button><button id="capApply" class="primary" disabled>確認して反映</button></div>
+ </div>
+</dialog>
+<script src="/capture_vision.js"></script>
+<script src="/phase3_vision.js"></script>
+<script src="/phase3_samples.js"></script>
+<script src="/vision4_position_refs.js"></script>
+<script src="/vision4_position.js"></script>
+<script src="/vision4_number_refs.js"></script>
+<script src="/vision4_number.js"></script>
+<script src="/vision10_hud.js"></script>
+<script src="/vision10_refs.js"></script>
+<script src="/capture_presets.js"></script>
+<script src="/portal_index.js"></script>
+<script src="/portal_match.js"></script>
+<script src="/vision3_card_search.js"></script>
+<script src="/vision3_refs.js"></script>
+<script src="/vision3_patch_search.js"></script>
+<script src="/vision3_patch_refs.js"></script>
+<script src="/ocr/tesseract.min.js"></script>
+<script src="/vision6_log_meta.js"></script>
+<script src="/vision6_log.js"></script>
+<script src="/battle_log.js"></script>
+<script src="/scroll_reader.js"></script>
+<script src="/scroll_capture.js"></script>
+<script src="/live_capture.js"></script>
+<script src="/vision7_board.js"></script>
+<script src="/vision7_queue.js"></script>
+<script src="/vision8_constraints.js"></script>
+<script src="/vision8_search_ui.js"></script>
+<script src="/vision8_extra.js"></script>
+<script src="/capture.js"></script>
+</html>

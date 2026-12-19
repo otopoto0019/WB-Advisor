@@ -1,0 +1,6 @@
+Tesseract.js 6 and tesseract.js-core 6.1.2 (Apache License 2.0, see LICENSE.md)
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+Japanese LSTM data, 4.0.0_best_int from @tesseract.js-data/jpn 1.0.0
+https://github.com/tesseract-ocr/tessdata_fast (Apache License 2.0)
+See also the adjacent bundle notices for the included dependencies.

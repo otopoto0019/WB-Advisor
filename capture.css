@@ -1,0 +1,92 @@
+#importPosition{background:#b8eee2;color:#104941;font-weight:700;padding:6px 13px}
+#scan{border:0;color:#18354a;background:#f4f7f8;width:min(1460px,97vw);max-width:none;max-height:96dvh;padding:0;border-radius:16px;box-shadow:0 30px 80px #0a202b55;font:14px/1.55 "Yu Gothic UI",sans-serif}
+#scan::backdrop{background:#102634aa}
+body:has(#scan[open]){overflow:hidden}
+#scan [hidden]{display:none!important}
+#scan :is(button,input,select):focus-visible{outline:3px solid #6bb8dd;outline-offset:1px}
+#scan button{font-weight:600;white-space:nowrap}
+#scan .primary,#scan .primary:hover{background:#096c63;color:white;border-color:#096c63}
+#scan .scanHead,#scan .scanFoot,.scanSub,.scanTools,.slotHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#scan .scanHead,#scan .scanFoot{padding:13px 18px;background:white}
+#scan .scanHead{border-bottom:1px solid #dae6ec}
+#scan .scanFoot{border-top:1px solid #dae6ec;position:sticky;bottom:0;z-index:4}
+.scanFoot>div:first-child{flex:1;min-width:min(100%,300px)}
+#capSize{font-size:12px;color:#567081;margin-left:12px}
+#capMsg{padding:8px 18px;background:#e0f2ef;color:#155c55}
+#capMsg.error{background:#fff1db;color:#873c03}
+.scanBody{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:16px;padding:16px}
+.scanLeft{min-width:0;align-self:start}
+#capStage{display:grid;place-items:center;background:#12293a;min-height:clamp(260px,43vh,600px);padding:5px;border-radius:11px;overflow:hidden}
+#capStage.over{outline:3px dashed #00a492;outline-offset:2px}
+#capStart{color:#d5e9f0;text-align:center;padding:24px 10px}
+#capStart h2{font-size:20px;color:white;margin:14px auto}
+#capStart svg{color:#85e3d2}
+#scan kbd{border:1px solid #a5bdca;padding:2px 6px;border-radius:5px;font-size:12px}
+#capFrame{position:relative;touch-action:none;cursor:crosshair;user-select:none;width:100%}
+#capImage{display:block;width:100%;height:auto}
+#capRects{position:absolute;inset:0;pointer-events:none}
+#capRects div{position:absolute;border:2px solid #76ead6;box-shadow:0 0 0 1px #061d2baa}
+#capRects div.hot{border-color:#ffe297;background:#ffdd6620;z-index:1}
+#capRects span{position:absolute;bottom:100%;left:-2px;font-weight:700;font-size:11px;color:#08293b;background:#76ead6;border-radius:3px 3px 0 0;padding:0 4px;white-space:nowrap}
+#capRects .hot span{background:#ffe297}
+#capHint{font-weight:600;padding:11px 0 9px}
+.scanSub{font-size:12px;color:#4d6779}
+#capForget{font-size:12px}
+.scanRight{background:white;border-radius:12px;border:1px solid #d6e3e9;min-width:0;overflow:hidden}
+#capTabs{display:flex;border-bottom:1px solid #dce6ed}
+#capTabs button{flex:1;border:0;color:#466576;border-radius:0;font-size:13px;padding:12px 3px}
+#capTabs .on{background:#e2f4f0;color:#145e58;box-shadow:inset 0 -3px #078579}
+#capEditor{padding:10px 12px;height:clamp(315px,56vh,680px);overflow-y:auto;scrollbar-gutter:stable}
+#capEditor .numRow{display:flex;align-items:center;gap:6px;padding:5px 0}
+#capEditor .target{display:flex;align-items:center;gap:6px;min-width:0;flex:1;text-align:left;padding:5px 7px;justify-content:space-between;border:1px solid #d1e0e6}
+#capEditor .target.on{background:#e1f4ef;border-color:#208978;color:#0a645c}
+#capEditor .target small{font-weight:400;font-size:11px}
+#capEditor .target canvas{width:50px;height:30px;object-fit:contain;border-radius:3px;background:#152c3c}
+#capEditor .del{font-size:13px;padding:5px 6px}
+#capEditor .guess{border-color:#e3b254;background:#fff7e8}
+#capEditor .slot{border-top:1px solid #dce7ec;margin-top:9px;padding:9px 0 0}
+#capEditor .slot input[type=text]{width:100%;margin:6px 0}
+#capEditor .slotHead{flex-wrap:nowrap}
+#capEditor .slotHead>select{max-width:44%}
+#capEditor .numRow>input{width:72px}
+#capEditor .skillFlags{display:flex;flex-wrap:wrap;gap:8px;font-size:13px}
+#capEditor .status{font-size:12px;color:#805211;min-width:48px;text-align:center}
+#capEditor p{margin:5px 0 10px}
+#capSummary{font-weight:700}
+#capStop{color:#a4342d}
+@media(max-width:955px){.scanBody{grid-template-columns:minmax(0,1fr) 326px;padding:9px;gap:9px}}
+@media(max-width:760px){.scanBody{display:block}.scanRight{margin-top:10px}#capEditor{height:36vh}#capStage{min-height:145px}#scan .scanHead,#scan .scanFoot{padding:8px}#scan .scanFoot{position:static}#scan .scanTools{justify-content:start;gap:4px}#scan button{font-size:12px}#capHint{font-size:12px}}
+
+.verdict{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid #dbe5e8}
+.verdict span{min-width:62px;text-align:center;font-weight:bold;font-size:13px;border-radius:5px;padding:3px}
+.verdict .swap{color:#8d420c;background:#ffebcc}
+.verdict .hold{color:#006559;background:#d6f3e9}
+#capMode,#capSeat{font-weight:600;color:#115f57;border-color:#7daea9}
+#capEditor .initial .target{gap:2px}
+#capEditor .initial .target canvas{width:40px;height:35px}
+#capEditor .initial{margin-top:5px;padding-top:5px}
+#capEditor .initial input[type=text]{margin-bottom:0}
+
+#logMode{color:#075c56;border-color:#7dbeb2;background:#e4f5f0}
+#capEditor .logTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.logTools button,.logTools select{font-size:13px;max-width:100%}
+#logHelp{font-size:13px;color:#466076;background:#edf5fa;padding:8px;border-radius:6px}
+#logText{display:block;width:100%;resize:vertical;border-radius:6px;border:1px solid #aac3d0;font:inherit;padding:7px;margin:5px 0 10px}
+#logPreview,#logUnknown{white-space:pre-line;overflow-wrap:anywhere;font-size:13px;padding:7px}
+#logPreview{color:#165d57;background:#e7f7f3}
+#logUnknown{color:#965913}
+#logFlags{white-space:normal}
+#model{color:#193243;background-color:white}
+#out .step em{margin-left:8px}
+.scanResult{border-top:1px solid #d9e5ed;margin-top:8px;padding:8px 0 0}
+.scanResult label{font-weight:700;color:#193b54}
+.scanResult .readOK,.scanResult .readWarn{font-size:12px;line-height:1.5;margin:3px 0}
+.scanResult .readOK{color:#09675b}
+.scanResult .readWarn{color:#a04a09}
+.scanResult textarea{font:13px/1.6 "Yu Gothic UI",sans-serif;color:#12384c;border-radius:6px;border:1px solid #b7cdd8;display:block;padding:5px 8px;width:100%;resize:vertical;margin-top:4px}
+#capWatch{background:#e2f7f0;color:#0d604b}
+
+#capEditor .nearCards{display:grid;gap:4px;margin:2px 0 9px}
+#capEditor .nearCards button{white-space:normal;text-align:left;background:#eaf5f4;color:#144944;border:1px solid #bddbd7;border-radius:6px;padding:5px 8px}
+#capEditor .nearCards button:hover{background:#d4efeb}
+#capEditor .nearCards button small{float:right;font-variant-numeric:tabular-nums}
