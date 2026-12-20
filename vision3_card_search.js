@@ -1,9 +1,9 @@
 // Stage 3: CPU-only local appearance search. No network or game interaction.
-// Default off; candidate evidence cannot confirm a state.
+// The UI selects the initial mode. Candidate evidence cannot confirm a state.
 const WBCardSearch=(()=>{
   let refs=[],meta={ids:0},mode='off';
   const install=data=>{if(data.format!=='wb-card-search-v1')throw Error('card index format');refs=data.refs;meta={ids:data.ids,source_counts:data.source_counts};};
-  const setMode=v=>{if(!['off','shadow','conservative','patch'].includes(v))throw Error('card search mode');mode=v};
+  const setMode=v=>{if(!['off','shadow','conservative','patch','fusion'].includes(v))throw Error('card search mode');mode=v};
   const getMode=()=>mode;
   function features(img){return Array.from(CaptureVision.average(img,12,12),v=>Math.round(v/8))}
   function pair(q,r){

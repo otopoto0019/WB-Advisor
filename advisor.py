@@ -180,14 +180,31 @@ def score(g,t,net):
         return name
     return [[label(t.actions[j]),probs[j],j] for j in sorted(range(len(probs)),key=probs.__getitem__,reverse=True)]
 
+def supplemental_model():
+    for name in ('rev23_local.json', 'rev23_model.json'):
+        try:
+            path = ROOT / name
+            if path.stat().st_size > 4 * 1024 * 1024:
+                continue
+            data = json.loads(path.read_text(encoding='utf8'))
+            if isinstance(data, dict) and data.get('format') == 'wb-retrain-23':
+                json.dumps(data, allow_nan=False)
+                return dict(model=data, local=name == 'rev23_local.json')
+        except (ValueError, OSError):
+            continue
+    return None
+
+
 def metadata(paths):
     cards={}
     for i,c in CARDS.items():
         if i<=0:continue
         cards[i]=[c['name'],c['cost'],c['type'],*c['stats'],c['abilities'],amulets.RULES.get(i,[None])[0],i in amulets.PERMANENT]
-    return dict(cards=cards,models=[f.name for f in paths],
+    decks={name:list(dict.fromkeys(json.loads((ROOT/name).read_text(encoding='utf-8-sig'))['cards']))
+           for name in ('w_zikkentai.json','p1.json','p2.json')}
+    return dict(cards=cards,decks=decks,rev23=supplemental_model(),models=[f.name for f in paths],
         crests={i:v['name'] or v['abilities'][:22] for i,v in EFFECTS.items()},
-        quick=list(dict.fromkeys(json.loads((ROOT/'w_zikkentai.json').read_text(encoding='utf-8-sig'))['cards'])))
+        quick=decks['w_zikkentai.json'])
 class Handler(BaseHTTPRequestHandler):
     def reply(self,data,typ='application/json'):
         body=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
@@ -199,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_GET(self):
         if self.path=='/':self.reply((ROOT/'advisor.html').read_bytes(),'text/html')
-        elif self.path in ('/rev12.js','/rev11.js','/vision10_hud.js','/vision10_refs.js','/vision8_draw_events.js','/vision8_extra.js','/vision8_count.js','/vision8_search_ui.js','/vision8_constraints.js','/vision7_queue.js','/vision7_board.js','/vision7_worker.js','/vision6_event_bridge.js','/vision6_log_meta.js','/vision6_log.js','/vision6_pp.js','/vision6_pp_refs.js','/vision6_history.js','/vision5_hybrid.js','/phase4_events.js','/phase5_review.js','/phase4_history.js','/live_capture.js','/state_tracker.js','/capture.js', '/capture_vision.js', '/phase3_vision.js', '/phase3_samples.js', '/capture_presets.js', '/capture.css',
+        elif self.path in ('/rev23.js','/rev22.js','/rev21.js','/rev21_weights.js','/rev20.js','/rev19.js','/rev18.js','/rev12.js','/rev11.js','/vision10_hud.js','/vision10_refs.js','/vision8_draw_events.js','/vision8_extra.js','/vision8_count.js','/vision8_search_ui.js','/vision8_constraints.js','/vision7_queue.js','/vision7_board.js','/vision7_worker.js','/vision6_event_bridge.js','/vision6_log_meta.js','/vision6_log.js','/vision6_pp.js','/vision6_pp_refs.js','/vision6_history.js','/vision5_hybrid.js','/phase4_events.js','/phase5_review.js','/phase4_history.js','/live_capture.js','/state_tracker.js','/capture.js', '/capture_vision.js', '/phase3_vision.js', '/phase3_samples.js', '/capture_presets.js', '/capture.css',
                            '/portal_index.js', '/portal_match.js', '/vision4_position.js', '/vision4_number.js', '/vision4_number_refs.js', '/vision4_position_refs.js', '/vision3_card_search.js', '/vision3_refs.js', '/vision3_patch_search.js', '/vision3_patch_refs.js', '/battle_log.js','/scroll_reader.js','/scroll_capture.js',
                            '/ocr/worker.min.js','/ocr/tesseract.min.js','/ocr/tesseract-core-lstm.wasm.js'):
             mime='text/css' if self.path.endswith('.css') else 'text/javascript'
@@ -266,7 +283,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/phase4':
                 import phase4_sync as ps
                 op=d.get('operation')
-                if op=='recover16':
+                if op=='verify22':
+                    from rev22 import verify
+                    self.reply(verify(d['before'],d['turns'],d['counts'],d['rows'],d.get('steps')))
+                elif op=='recover16':
                     from rev16 import recover
                     self.reply(recover(d['before'],d['after']))
                 elif op=='accumulate':

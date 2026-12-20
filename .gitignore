@@ -2,3 +2,9 @@ __pycache__/
 .venv/
 pt/*.pt
 !pt/policy4000000_M_A.pt
+
+# Locally trained recognition data and candidate weights
+rev23_local*.json
+rev23_candidate.json
+wb-rev18-*.json
+wb-recognition-corrections*.json

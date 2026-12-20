@@ -2,6 +2,7 @@
 (() => {
   'use strict'
   const cv=CaptureVision, dialog=$('scan'), image=$('capImage'), frame=$('capFrame')
+  const audit18=WBRev18.attach($,downloadAudit)
   const tabs={num:'基本数値',hand:'手札',own:'自分の場',opp:'相手の場'}
   const zones=['hand','own','opp']
   const basics=[
@@ -123,6 +124,7 @@
     $('capShare').hidden=false
   }
   function close(force=false){
+    reset22()
     clearEvidence()
     ScrollCapture.reset();BattleLog.stop();$('logMode').hidden=true; ++generation;if(!liveKind||force===true)stop();else pauseWatch();ready=false;drag=null
     shot=0;manualMode=null;lastHand=null;handView={};observed=[];crestObs={}
@@ -247,6 +249,32 @@
   }
   const window13=new WBLive.FrameWindow13(),evo13=new WBLive.Evolution13();
   let request13=0,opponentFrames13=0,turnChanged13=false;
+  let model23=null;
+  function install23(){
+    const data=meta?.rev23;
+    try{
+      if(data)model23=WBRev23.create(data.model,WBRev21,WBPhase3.refs.number);
+    }catch{model23=null}
+    $('use23').disabled=!model23;
+    $('use23').checked=!!model23;
+    $('status23').textContent=model23?(data.local?'個人用':'同梱版')+' ／ 追加見本 '+data.model.refs.length+'件':'追加モデルなし';
+  }
+  $('use23').onchange=()=>{
+    numericCache.reset();window13.reset();retry19.reset();
+    msg('Rev23の変更は次回の撮影から有効です。');
+  };
+  window.install23=install23;
+  if(meta)install23();
+  let cnn21=null;
+  try{cnn21=WBRev21.create(WBWeights21)}
+  catch{
+    $('cnn21').value='off';$('cnn21').disabled=true;
+    $('cnn21status').textContent='数字モデル読込失敗・従来方式で続行';
+  }
+  $('cnn21').onchange=()=>{
+    numericCache.reset();window13.reset();retry19.reset();
+    $('cnn21status').textContent='次回の撮影から有効';
+  };
   const numericCache=new WBLive.ExactCropCache(64,2000);
   function read(f,keepLabel=false){
     // Numeric-only cache: card identity depends on surrounding geometry/art.
@@ -254,7 +282,7 @@
     if(!automaticRead||f.card||!rects[f.id])return readUncached(f,keepLabel);
     const r=rects[f.id], crop=cv.crop(image,r);
     const px=crop.getContext('2d').getImageData(0,0,crop.width,crop.height).data;
-    const key=JSON.stringify([WBNumberSearch.getMode(),autoCostBox(f),mode,f.id,f.key,f.min,f.max,r,crop.width,crop.height,
+    const key=JSON.stringify([$('use23').checked,$('cnn21').value,WBNumberSearch.getMode(),autoCostBox(f),mode,f.id,f.key,f.min,f.max,r,crop.width,crop.height,
       f.z?edits[slotId(f.z,f.i)]?.value:null,!!layout.boxes[f.id],WBPhase3.enabled.value,
       cv.format(image.width,image.height),f.z&&WBScreen.boardRects.has(rects[slotId(f.z,f.i)]),f.z&&WBScreen.geometryRects.has(rects[slotId(f.z,f.i)])]);
     const now=performance.now(), cached=numericCache.get(key,px,now);
@@ -271,7 +299,7 @@
     if(!r){delete edits[f.id];return}
     if(keepLabel&&f.card&&edits[f.id]?.teach)return
     const img=cv.crop(image,r)
-    let value,ranked=[],methods={},conflict=false,stage3=null
+    let value,numberCandidates,ranked=[],methods={},conflict=false,stage3=null
     if(f.card){
       const kind=kindOf(f.z),sig=cv.signature(img)
       const same=e=>e[2]===kind&&cardValid(f.z,e[0])
@@ -297,6 +325,16 @@
         if(calibrated!=null&&(cardValid(f.z,calibrated)||PortalIndex.cards[calibrated])){
           if(value!=null&&value!==calibrated){conflict=true;value=null}else value=calibrated;
         }
+      }
+      if(WBCardSearch.getMode()==='fusion'&&!taught&&value==null&&mode!=='manual'){
+        if(model23&&$('use23').checked){
+          const learned=model23.card(sig,kind);
+          if(learned!=null&&cardValid(f.z,learned))methods.learned23=learned;
+        }
+        stage3=WBCardSearch.inspect(img,kind,ranked);
+        stage3.patch=WBPatchSearch.inspect(img,kind);
+        methods={...methods,stage3:stage3.hit,patch:stage3.patch.hit};
+        if(stage3.hit!=null&&stage3.patch.hit!=null&&stage3.hit!==stage3.patch.hit)conflict=true;
       }
       if(WBCardSearch.getMode()==='patch'&&!taught&&mode!=='manual'&&value==null){
         const patch=WBPatchSearch.inspect(img,kind);
@@ -351,6 +389,7 @@
        numberMode!=='off'&&WBNumberSearch.family(f)&&
        (numberMode!=='cost'||(autoCostBox(f)&&value==null&&!conflict))){
       const result=WBNumberSearch.inspect(img,f);methods={...methods,numberTemplate:result.hit};
+      if(!automaticRead)numberCandidates=result.ranked.map(([id,error])=>({id,error}));
       value=WBNumberSearch.decide(value,conflict,result);
     }
     if(!f.card&&value==null&&!conflict&&mode==='battle'&&image.width===1920&&image.height===1080&&
@@ -360,6 +399,26 @@
       if(key){
         const hit=WBHud10.reviewedNumber(WBHud10.crop(image,r),key,f.min,f.max);
         if(hit!=null){value=hit;methods={...methods,reviewed123:hit}}
+      }
+    }
+    if(!f.card&&cnn21&&$('cnn21').value!=='off'&&mode==='battle'&&!layout.boxes[f.id]&&
+       WBPhase3.enabled.value&&cv.format(image.width,image.height)==='full'){
+      const key=WBRev21.family(f);
+      if(key){
+        const gray=WBPhase3.gray(img);
+        const result=cnn21.inspect(gray,key,f.min,f.max,WBPhase3.refs.number);
+        if(result){
+          const merged=WBRev21.merge($('cnn21').value,value,conflict,result);
+          methods.cnn21={...result,before:value??null,filled:!!merged.filled};
+          value=merged.value;conflict=merged.conflict;
+        }
+        if(model23&&$('use23').checked&&result?.hit==null&&value==null&&!conflict){
+          const bonus=model23.number(gray,key,f.min,f.max);
+          if(bonus?.hit!=null){
+            methods.cnn23={...bonus,filled:$('cnn21').value==='assist'};
+            if(methods.cnn23.filled)value=bonus.hit;
+          }
+        }
       }
     }
     if(f.card&&value!=null&&!cardValid(f.z,value)){
@@ -377,13 +436,47 @@
       const equivalent=meta.quick.filter(id=>JSON.stringify(meta.cards[id])===printed)
       if(equivalent.length===1)value=equivalent[0]
     }
-    edits[f.id]={value,ranked,methods,stage3,conflict,source:conflict?'認識不一致':value==null?'未判定':'候補'}
+    edits[f.id]={value,numberCandidates,ranked,methods,stage3,conflict,source:conflict?'認識不一致':value==null?'未判定':'候補'}
+  }
+  function rank20(f,e){
+    const hand=f.z==='hand',cost=edits[f.id+'_cost'];
+    const deck=d.deck||'w_zikkentai.json';
+    const path=hand?'hand':'players.'+sideNumber(f.z)+'.board';
+    const prev=d._sync?.fields?.[path+'.'+f.i+'.id'];
+    const row=hand?d.hand:d.players[sideNumber(f.z)].board;
+    const prior=mode==='battle'&&liveKind&&liveSeenBattle&&liveSide==='own'&&!turnChanged13&&
+      d._sync?.mode==='observed'&&prev?.status==='confirmed'&&row.length===counts[f.z]&&
+      row[f.i]?.id===prev.value?prev.value:null;
+    return WBRev20.rank({official:e.ranked,local:e.stage3,patch:e.stage3?.patch,orb:e.stage3orb,
+      methods:e.methods,cards:meta.cards,valid:id=>cardValid(f.z,id),hand,
+      deck:meta.decks?.[deck]||[],cost:!cost?.estimated&&!cost?.conflict?cost?.value:null,prior});
+  }
+  function fuse20(){
+    const recovered=new Set();
+    for(const f of fields){
+      const e=edits[f.id];
+      if(!f.card||!e?.stage3?.patch||e.value!=null||e.teach||e.observedId!=null)continue;
+      e.ranking20=rank20(f,e);
+      if(f.z==='hand')e.methods.deck20=d.deck||'w_zikkentai.json';
+      // Correction templates may reorder manual choices, never change automatic acceptance.
+      const automatic=e.methods.learned23==null?e.ranking20:
+        rank20(f,{...e,methods:{...e.methods,learned23:null}});
+      const id=WBRev20.decide(e,automatic);
+      if(id==null)continue;
+      e.value=id;e.methods.fusion20=id;e.source='候補';
+      if(f.z!=='hand')recovered.add(f.id);
+    }
+    if(recovered.size){
+      fields=allFields();
+      for(const f of fields)if(!f.card&&f.z&&recovered.has(slotId(f.z,f.i)))read(f);
+    }
   }
   function readAll(){
     fields=allFields()
     for(const f of fields.filter(f=>f.card))read(f)
     fields=allFields()
     for(const f of fields.filter(f=>!f.card))read(f)
+    if(WBCardSearch.getMode()==='fusion')fuse20()
   }
   // Keep only public observations, scoped to this edit session / applied position.
   // Cancel, undo, a simulated move, or a new match cannot inherit the wrong trace.
@@ -527,6 +620,7 @@
     if(!(w>=80&&h>=60)||w*h>36000000)throw Error('画像サイズを確認してください。最大3,600万画素です。')
     const [sx,sy,sw,sh]=cv.viewport(src)
     w=sw;h=sh
+    if(!automatic){audit18.reset();reset22()}
     image.width=w;image.height=h
     image.getContext('2d').drawImage(src,sx,sy,w,h,0,0,w,h)
     frame.style.maxWidth='min(100%, '+(60*w/h)+'vh)'
@@ -572,6 +666,8 @@
   }
   function configure(type,view,keepHand=false,automatic=false){
     searchFrameAt=null;extraIconCandidate=null;
+    const began18=performance.now()
+    if(!automatic){audit18.reset();reset22()}
     BattleLog.stop()
     if(type!=='scroll'){ScrollCapture.hide();pauseWatch()}
     mode=type;crestObs={};$('capMode').value=type;$('logMode').hidden=false
@@ -614,6 +710,10 @@
     automaticRead=automatic;
     if(!automatic)numericCache.reset();
     try{readAll();constraintPass()}finally{automaticRead=false}
+    if(!automatic){
+      audit18.start(mode,fields,edits,rects,counts,performance.now()-began18);
+      if(cnn21)$('cnn21status').textContent=summary21();
+    }
     if(automatic)trace=null
     observeBoard();extraIconRead();if(!automatic)iconStatus();
     const pair=mode==='battle'&&WBScreen.hasHud(image)&&WBScreen.activeSide(image)==='own'&&
@@ -639,6 +739,7 @@
   WBNumberSearch.setMode($('vision4NumberMode').value);
   $('vision4NumberMode').onchange=e=>{WBNumberSearch.setMode(e.target.value);numericCache.reset();msg('数字認識方式を変更しました。次回の撮影から有効です。');};
   $('vision4Mode').onchange=e=>{WBPosition.setMode(e.target.value);msg('位置認識方式を変更しました。次回の撮影から有効です。');};
+  WBCardSearch.setMode($('vision3Mode').value);
   $('vision3Mode').onchange=e=>{
     WBCardSearch.setMode(e.target.value);
     msg('カード検索方式を変更しました。次回の撮影・読取から有効です。');
@@ -772,6 +873,7 @@
     if(typeof restoreObserved==='function')restoreObserved();
     clearEvidence();trace=accepted.get(d)||null
     tab='num';active=basics[0].id;edits={};counts={};rects={};fields=basics
+    audit18.reset()
     dialog.showModal()
     if(nativeReview||(liveKind&&liveKind!=='native'&&video.readyState>=2)){try{load(liveImage(),liveWidth(),liveHeight(),null,true)}catch(e){msg(e.message,true)};return}
     msg('マリガンまたは自分の手番で、演出が終わった画面を取り込んでください。')
@@ -857,19 +959,44 @@
       (rects[f.id]?'<span data-crop="'+f.id+'"></span>':'<small>枠を指定</small>')+'</button>'
   }
   const remove=f=>rects[f.id]?'<button class="del" data-remove="'+f.id+'" title="枠と値を削除" aria-label="'+f.title+'の枠を削除">×</button>':''
+  function summary21(){
+    if($('cnn21').value==='off')return '';
+    const hits=fields.map(f=>edits[f.id]?.methods?.cnn21).filter(r=>r?.hit!=null);
+    const same=hits.filter(r=>r.before===r.hit).length;
+    const diff=hits.filter(r=>r.before!=null&&r.before!==r.hit).length;
+    const extra=fields.filter(f=>edits[f.id]?.methods?.cnn23?.filled).length;
+    return [hits.length?'CNN 一致 '+same+' ／ 補完 '+hits.filter(r=>r.filled).length+' ／ 不一致 '+diff:'',
+      extra?'Rev23 補完 '+extra+'件':''].filter(Boolean).join(' ／ ');
+  }
   function recognitionHint(e){
     if(!e.methods||Object.keys(e.methods).length===0)return '';
     const show=v=>v==null?'未判定':String(v);
-    return ' title="'+esc('従来: '+show(e.methods.legacy)+' / ゲーム画像見本: '+show(e.methods.calibrated)+(e.stage3?.patch?' / パッチ照合: '+show(e.stage3.patch.hit):e.stage3?' / 新検索: '+show(e.stage3.hit):'')+(e.conflict?' / 不一致・保留':''))+'"';
+    const cnn=e.methods.cnn23||e.methods.cnn21;
+    return ' title="'+esc((cnn?'CNN候補 '+cnn.value+'（スコア '+cnn.score.toFixed(3)+'） / ':'')+'従来: '+show(e.methods.legacy)+' / ゲーム画像見本: '+show(e.methods.calibrated)+(e.stage3?.patch?' / パッチ照合: '+show(e.stage3.patch.hit):e.stage3?' / 新検索: '+show(e.stage3.hit):'')+(e.conflict?' / 不一致・保留':''))+'"';
   }
   function numeric(f){
     const e=edits[f.id]||{}
-    return '<div class="numRow">'+target(f)+'<span class="status"'+recognitionHint(e)+'>'+(e.source||'')+'</span>'+
+    const cnn=e.methods?.cnn21;
+    const bonus=e.methods?.cnn23;
+    const label=e.simulation22||e.conflict?e.source:bonus?(bonus.filled?'Rev23補完':'Rev23 '+bonus.hit):cnn?.hit==null?e.source:cnn.filled?'CNN補完':cnn.hit===e.value?'CNN一致':'CNN '+cnn.hit;
+    return '<div class="numRow">'+target(f)+'<span class="status"'+recognitionHint(e)+'>'+(label||'')+'</span>'+
       '<input type="number" data-number="'+f.id+'" aria-label="'+f.title+'" min="'+f.min+'" max="'+f.max+
       '" class="'+(e.source==='候補'||e.estimated?'guess':'')+'" value="'+esc(e.value??'')+'" placeholder="'+
       (f.z?'自動':d.players[f.seat][f.key])+'">'+remove(f)+(e.learnedCandidate?'<small>追加見本候補（要確認）：'+esc(e.learnedCandidate.value)+'</small>':'')+'</div>'
   }
   function alternatives(f,e){
+    if(WBCardSearch.getMode()==='fusion'&&!e.teach&&e.observedId==null&&
+       (e.value==null||e.methods?.fusion20!=null||e.stage3orb)){
+      const rows=rank20(f,e).slice(0,5);
+      if(rows.length){
+        const buttons=rows.map(r=>'<button type="button" data-pick="'+f.id+'" data-hit="'+r.id+'" '+
+          (!r.valid||e.value===r.id?'disabled':'')+'>'+esc(meta.cards[r.id]?.[0]||PortalIndex.cards[r.id]?.[0]||r.id)+
+          (!r.valid?'（対象外）':e.value===r.id?'（現在）':'')+' <small>'+r.score.toFixed(1)+'点 ／ '+
+          esc(r.reasons.join('・'))+'</small></button>').join('');
+        return '<details class="nearCards" '+(e.value==null?'open':'')+'><summary>Rev20 総合点（高い順）'+
+          (f.z==='hand'?' ／ '+esc(d.deck||'w_zikkentai.json'):'')+'</summary>'+buttons+'</details>';
+      }
+    }
     if(!e.ranked?.length||e.value!=null)return ''
     const ranked=WBConstraints8.getMode()==='guard'?(constraintReport.rankings[f.id]||e.ranked):e.ranked;
     const buttons=ranked.map(({id,error,reasons})=>{
@@ -880,6 +1007,7 @@
     return '<div class="nearCards"><small>近い絵柄を選択　数字は誤差（小さいほど近い）</small>'+buttons.join('')+'</div>'
   }
   function patchAlternative(f,e){
+    if(WBCardSearch.getMode()==='fusion')return '';
     const r=e.stage3?.patch;
     if(!r||r.hit==null||e.value!=null||e.observedId!=null)return '';
     const id=r.hit,name=PortalIndex.cards[id]?.[0]??meta.cards[id]?.[0]??String(id);
@@ -1041,6 +1169,10 @@
   }
   panel.onchange=e=>{
     const el=e.target
+    if(el.dataset.number?.endsWith('_cost')&&WBCardSearch.getMode()==='fusion'){
+      const f=fieldBy(el.dataset.number.slice(0,-5)),box=el.closest('.slot')?.querySelector('details.nearCards');
+      if(f&&box)box.outerHTML=alternatives(f,edits[f.id]||{});
+    }
     if(el.id==='capSeat'){
       seat=el.value===''?null:+el.value;summary()
     }else if(el.id==='capCount'){
@@ -1049,6 +1181,7 @@
         teachEmpty[tab]=n===0&&!!groundNow[tab]
         autoEmpty=autoEmpty.filter(z=>z!==tab)
       }
+      audit18.countChanged(tab)
       counts[tab]=n
       if(n)layout.counts[tab]=n
       else delete layout.counts[tab]
@@ -1201,6 +1334,8 @@
     if(comparison)return next;
     next=WBHistory.observe(d,next,evidence,{reset:opening(),side:opening()?null:WBScreen.activeSide(image),at:liveKind==='video'?video.currentTime*1000:Date.now()});
     const rows=basics.filter(f=>num(f)!=null).map(f=>f.title+' '+num(f))
+    const inferred22=fields.filter(f=>edits[f.id]?.simulation22);
+    if(inferred22.length)rows.unshift('Rev22の推定を含みます。'+inferred22.map(f=>f.title).join('、'));
     if(edits.n0turn?.estimated||edits.n1turn?.estimated)
       rows.unshift('最大PPからの推定を含みます。自分'+next.players[0].turn+'・相手'+next.players[1].turn+'ターンで正しいか確認してください。')
     if(mode==='battle')for(const z of ['own','opp'])if(crestObs[z]?.complete)
@@ -1272,6 +1407,7 @@
     d=next;example=false;latest=null
     if(d._sync&&$('allowPreview').checked&&mode==='battle'&&WBScreen.activeSide(image)==='own')d._sync.reference=true;
     if(automatic)return true
+    audit18.approve(image,allFields(),edits,rects,counts)
     $('previewInfo').textContent=hintText();
     if(!liveKind){liveBlocked=false;liveReason='手動取得済み'}else if(opening()){liveOpening=true;liveSeenBattle=false;liveAcceptedKey=observationKey('opening')}
     if(liveKind&&livePaused&&mode==='battle'&&WBScreen.activeSide(image)==='own'){
@@ -1446,6 +1582,7 @@
   function blockLive(reason){if(liveReason!==reason)measure('blocked',{reason});const changed=!liveBlocked||liveReason!==reason;liveBlocked=true;liveReason=reason;if(changed)update();liveUI(reason)}
   function stopCallbacks(){if(liveHandle!==null)video.cancelVideoFrameCallback?.(liveHandle);liveHandle=null;clearInterval(liveTimer);clearTimeout(liveTimer);liveTimer=null;clearInterval(liveWatchdog);liveWatchdog=null}
   function endLive(reason='切断'){
+    retry19.reset();$('status19').textContent='';
     cancel16();reset14();window13.reset();evo13.reset();++request13;opponentFrames13=0;turnChanged13=false;
     $('merge13').textContent='';$('previewInfo').textContent='';
     window.WBHybrid?.stop('映像切断：再同期してください',false);
@@ -1456,6 +1593,7 @@
     liveUI(liveReason||reason);
   }
   function pauseLive(reason='一時停止'){
+    retry19.reset();$('status19').textContent='';
     window.WBHybrid?.stop('映像一時停止：再同期してください',false);
     eventTracker.gap(reason);eventUI();oppGap(reason);
     if(liveKind&&d._sync?.mode==='observed')WBHistory.gap(d,reason);
@@ -1465,7 +1603,7 @@
     // Include undefined/unknown markers, zone counts, ordered IDs and all read values.
     // Exclude ranked alternatives, learned templates and geometry jitter.
     return JSON.stringify([type,seat,WBScreen.activeSide(image),edits.turnEvo13?.value??null,zones.map(z=>counts[z]??null),
-      fields.map(f=>[f.id,edits[f.id]?.early?['early',edits[f.id].value]:edits[f.id]?.estimated&&!edits[f.id]?.merged13?null:edits[f.id]?.value??null,...(f.card?tracked.map(k=>edits[f.id]?.[k]??null):[])]),
+      fields.map(f=>[f.id,edits[f.id]?.early?['early',edits[f.id].value]:edits[f.id]?.estimated&&!edits[f.id]?.merged13&&!edits[f.id]?.retry19?null:edits[f.id]?.value??null,...(f.card?tracked.map(k=>edits[f.id]?.[k]??null):[])]),
        ['own','opp'].map(z=>crestObs[z]?.complete?crestObs[z].items:null)]);
   }
   function hintText(){
@@ -1487,34 +1625,80 @@
   function opponentBoardSnapshot(src,regions){
     return WBAsyncBoard.read(src,regions,boardSettings());
   }
+const retry19=new WBRev19.Retry();
+$('enable19').onchange=()=>{
+  retry19.reset();window13.reset();$('status19').textContent='';
+  if(liveKind&&!livePaused){gate.invalidate('rev19');blockLive('再認識設定を変更：安定待ち')}
+};
+function retryMissing19(f,r,e,parent,patch,deadline){
+  const id=f.id,hv=handView[id],w=image.width,h=image.height;
+  const tag=JSON.stringify([parent,r,hv?.x,hv?.y,hv?.angle,hv?.sx,hv?.sy,hv?.cols,hv?.compact]);
+  const family=f.z==='hand'?'hand_cost':f.z?'badge_'+f.key:id;
+  const compatible=v=>!e.ranking20||[e.stage3?.hit,e.stage3?.patch?.hit].every(id=>id==null||id===v);
+  const valid=v=>f.card?cardValid(f.z,v)&&compatible(v):v>=f.min&&v<=(['ep','sep'].includes(f.key)?2:f.max);
+  const read=(dx,dy)=>{
+    if(performance.now()>=deadline){retry19.deferred++;return NaN}
+    const box=[r[0]+dx/w,r[1]+dy/h,r[2],r[3]];
+    if(box[0]<0||box[1]<0||box[0]+box[2]>1||box[1]+box[3]>1)return null;
+    if(!f.card)return WBPhase3.numeric(cv.crop(image,box),family,f.min,f.max);
+    if(hv)return PortalMatch.visibleHand(image,{...hv,x:hv.x+dx*1920/w,y:hv.y+dy*1080/h}).hit?.id;
+    return PortalMatch.inspect(image,box,kindOf(f.z),id).hit?.id;
+  };
+  const prior=window13.rows.get(id)?.at(-1)?.value;
+  return retry19.attempt(id,e,tag,patch,read,valid,prior);
+}
 function integrate13(scene,revision,frame,at){
-  if(scene?.scene!=='battle'||scene.side!=='own'){window13.reset();return []}
+  $('status19').textContent='';
+  if(scene?.scene!=='battle'||scene.side!=='own'){window13.reset();retry19.reset();return []}
   const scope=JSON.stringify([liveEpoch,revision,scene.side,image.width,image.height,counts,edits.n0turn?.value,
-    WBCardSearch.getMode(),WBNumberSearch.getMode(),WBConstraints8.getMode(),WBPhase3.enabled.value]);
+    WBCardSearch.getMode(),WBNumberSearch.getMode(),WBConstraints8.getMode(),WBPhase3.enabled.value,d.deck]);
   if(!window13.start(scope,frame,at))return [];
   const used=[];
+  const retry=$('enable19').checked&&cv.format(image.width,image.height)==='full'&&
+    !constraintReport.issues.some(x=>x.hard)&&retry19.start(scope,frame,at);
+  if(!retry)retry19.reset();
+  const started=performance.now(),deadline=Math.min(at+700,started+85);
+  const isDigit=f=>!f.card&&(f.z||/^n[01](hp|pp|maxpp|ep|sep)$/.test(f.id));
+  const cardDeadline=fields.some(f=>isDigit(f)&&edits[f.id]?.value==null)
+    ?Math.min(deadline,started+55):deadline;
+  const ordered=()=>retry?retry19.order(fields):fields;
   function vote(f){
     const id=f.id,r=rects[id],e=edits[id];
-    if(!f.card&&!f.z&&!/^n[01](hp|pp|maxpp|ep|sep)$/.test(id))return;
+    if(!f.card&&!isDigit(f))return;
     const parent=f.z&&!f.card?edits[slotId(f.z,f.i)]?.value:null;
     if(!r||layout.boxes[id]||(f.z&&!f.card&&!parent)){
-      window13.rows.delete(id);return;
+      window13.rows.delete(id);retry19.rows.delete(id);return;
     }
     const area=cv.crop(image,r,48);
     const patch=cv.average(area,16,16);
     const tag=JSON.stringify([parent,r.map(x=>Math.round(x*1000)),!!handView[id]?.compact]);
     if(window13.rows.get(id)?.[0]?.patch.tag!==tag)window13.rows.delete(id);
     patch.tag=tag;
-    const hit=window13.read(id,e,patch);
+    let hit=window13.read(id,e,patch);
+    if(retry){
+      const until=f.card?cardDeadline:deadline;
+      if(hit||!e||e.value!=null||e.conflict||e.observedId!=null||e.estimated||e.teach||
+         (!f.card&&!WBPhase3.enabled.value))retry19.rows.delete(id);
+      else if(performance.now()>=until){retry19.deferred++;retry19.rows.delete(id)}
+      else hit=retryMissing19(f,r,e,parent,patch,until);
+    }
     if(!hit||(f.card&&!cardValid(f.z,hit.value)))return;
-    edits[id]={...e,...hit};used.push(f.title);
+    edits[id]={...e,...hit};used.push(f.title+(hit.retry19?'（再認識）':''));
   }
-  for(const f of fields)if(f.card)vote(f);
+  for(const f of ordered())if(f.card)vote(f);
   if(used.length){
     fields=allFields();
-    for(const f of fields)if(!f.card&&f.z&&edits[slotId(f.z,f.i)]?.merged13)readUncached(f);
+    for(const f of fields)if(!f.card&&f.z){
+      const owner=edits[slotId(f.z,f.i)],old=edits[f.id];
+      if(owner?.merged13||owner?.retry19&&old?.value==null&&!old?.conflict)readUncached(f);
+    }
   }
-  for(const f of fields)if(!f.card)vote(f);
+  for(const f of ordered())if(!f.card)vote(f);
+  if(retry){
+    const {tried,used:filled,deferred}=retry19;
+    if(tried||deferred)measure('retry19',{tried,filled,deferred,frame,revision});
+    $('status19').textContent='　再試行 '+tried+'件 ／ 補完 '+filled+'件'+(deferred?' ／ 見送り '+deferred+'件':'');
+  }
   if(used.length){
     const prior=automaticRead;automaticRead=true;
     try{constraintPass()}finally{automaticRead=prior}
@@ -1665,6 +1849,7 @@ function compare13(scene,key,epoch,revision){
        opponentFrames13=opponentSide==='opp'?opponentFrames13+1:0;
        if(opponentFrames13>=2)turnChanged13=true;
        if(opponentSide==='opp'||result.status==='black'){reset14();evo13.reset();window13.reset()}
+       if(result.changed||opponentSide==='opp'){retry19.reset();$('status19').textContent=''}
        if(result.changed){cancel16();$('merge13').textContent='';$('previewInfo').textContent=''}
        const popup=oppProbe(oppTime,frameId,opponentSide);
        if($('oppHistoryEnable').checked&&opponentSide==='opp'){
@@ -1723,7 +1908,7 @@ function compare13(scene,key,epoch,revision){
       }
       if(result.status==='black'){numericCache.reset();eventTracker.gap('black',at)}
       if(result.changed)blockLive(result.status==='black'?'黒画面・遮蔽':'画面変化：安定待ち');
-      const fullProbe=result.status==='stable'&&at-liveLastProbe>=(gate.committed?1200:160);
+      const fullProbe=result.status==='stable'&&at-liveLastProbe>=retry19.interval(gate.committed);
       const partialProbe=result.status!=='black'&&result.status!=='stable'&&at-liveLastEventProbe>=850&&regionStatus.right_hud?.stable&&Object.entries(regionStatus).some(([k,v])=>k!=='right_hud'&&k!=='modal_center'&&v.stable);
       if(!fullProbe&&!partialProbe){liveUI(liveReason);return}
       if(fullProbe){liveLastProbe=at;liveStats.probes++}
@@ -1751,7 +1936,7 @@ function compare13(scene,key,epoch,revision){
         eventUI()
       }else eventTracker.gap(scene?.scene==='opening'?'opening':'nonbattle',eventTime);
       if(!fullProbe)return; // Never apply an event-only partial observation to the game state.
-      if(performance.now()-at>800){gate.retry();liveStats.rejected++;blockLive('詳細認識中に映像が進行：再確認');return}
+      if(performance.now()-at>800){retry19.reset();gate.retry();liveStats.rejected++;blockLive('詳細認識中に映像が進行：再確認');return}
       if(scene?.scene==='opening')evo13.reset();
       const note14=track14(scene,at,frameId);
       if(!constraintReport.issues.some(x=>x.hard))trackEvolution13(scene,at);
@@ -1761,9 +1946,10 @@ function compare13(scene,key,epoch,revision){
         else if(turnChanged13&&d.players[0].evolved)edits.turnEvo13={value:false,estimated:true};
         scene.key=observationKey('battle');
       }
-      $('merge13').textContent=[note14,merged.length?'直近画像から補完（推定） '+merged.join('、'):'',edits.turnEvo13?.value?'今ターン進化済み（推定）':''].filter(Boolean).join(' ／ ');
-      if(performance.now()-at>800){gate.retry();liveStats.rejected++;blockLive('統合中に映像が進行：再確認');return}
-      if(scene?.scene==='battle'&&(merged.length||WBConstraints8.getMode()==='guard')&&constraintReport.issues.some(x=>x.hard)){liveStats.rejected++;gate.retry();blockLive('制約不一致：再認識・手動確認');return}
+      const filled20=scene?.key?fields.filter(f=>f.card&&edits[f.id]?.methods?.fusion20!=null).length:0;
+      $('merge13').textContent=[note14,scene?.key?summary21():'',filled20?'Rev20 総合判定 '+filled20+'件':'',merged.length?'直近画像から補完（推定） '+merged.join('、'):'',edits.turnEvo13?.value?'今ターン進化済み（推定）':''].filter(Boolean).join(' ／ ');
+      if(performance.now()-at>800){retry19.reset();gate.retry();liveStats.rejected++;blockLive('統合中に映像が進行：再確認');return}
+      if(scene?.scene==='battle'&&(merged.length||WBConstraints8.getMode()==='guard')&&constraintReport.issues.some(x=>x.hard)){retry19.reset();liveStats.rejected++;gate.retry();blockLive('制約不一致：再認識・手動確認');return}
       const check=scene?.key?liveAssessment(scene):null;
       const compare=$('allowPreview').checked&&!constraintReport.issues.some(x=>x.hard)&&WBLive.scenario13(scene,check);
       const partial=!!compare;
@@ -1799,7 +1985,7 @@ function compare13(scene,key,epoch,revision){
       if(video17&&video17.epoch===epoch&&video17.turn==null&&scene.scene==='battle'&&scene.side==='own')
         video17.turn=d.players[1].turn;
       start16(previous16,d,epoch,result.revision,scene.key);
-    }catch(e){gate.retry();liveStats.rejected++;blockLive('認識保留：'+e.message)}finally{liveBusy=false}
+    }catch(e){retry19.reset();gate.retry();liveStats.rejected++;blockLive('認識保留：'+e.message)}finally{liveBusy=false}
   }
   function startPump(){
     reset14();window13.reset();evo13.reset();++request13;opponentFrames13=0;turnChanged13=false;
@@ -1870,6 +2056,69 @@ function compare13(scene,key,epoch,revision){
   // Local diagnostics only. No pixels, observations or model state are uploaded.
   window.WBVisionAudit={snapshot:()=>JSON.parse(JSON.stringify({mode,seat,rows,counts,rects,handEvidence,handView,fields,edits,crestObs,
     admission:liveAssessment({scene:mode,side:WBScreen.activeSide(image)}),constraints:constraintReport,extraIcon:extraIconCandidate,candidates:mode==='battle'?WBScreen.badges(image):[],side:WBScreen.activeSide(image),detailCandidate:WBScreen.detailOverlay(image)}))};
+  let revision22=0;
+  function reset22(text=''){
+    revision22++;
+    $('check22').disabled=false;
+    $('result22').textContent=text;
+    $('stage22').hidden=true;
+    $('stage22').onclick=null;
+  }
+  $('steps22').onchange=()=>reset22();
+  dialog.addEventListener('input',ev=>{
+    if(ev.target.closest('#capEditor'))reset22();
+  });
+  $('check22').onclick=async()=>{
+    reset22();
+    const ticket=revision22;
+    try{
+      if(!dialog.open||!ready||mode!=='battle'||!WBScreen.hasHud(image)||WBScreen.detailOverlay(image)||
+          WBScreen.activeSide(image)!=='own')throw Error('演出が終わった自分の手番の対戦画像を取り込んでください。');
+      if(example||d.stop||d.mulligan||!WBState.inspect(d).ready||WBHybrid.active())
+        throw Error('行動前の実対戦局面が必要です。未確認項目があれば先に確認してください。');
+      const turns=d.players.map(p=>p.turn),before=WBState.forInference(d);
+      const req=WBRev22.draft({mode,side:'own',fields:allFields(),counts,edits,rects},turns,cardValid);
+      const steps=$('steps22').value;
+      if(!confirm('現在の入力局面を行動前の状態として照合します。\n自分 '+turns[0]+'ターン、相手 '+turns[1]+'ターン。\n撮影した画像も同じ対戦・同じ自分の手番ですか？'))return;
+      const signature=()=>JSON.stringify([generation,shot,mode,d,counts,rects,edits,$('steps22').value]);
+      const stamp=signature();
+      const current=()=>ticket===revision22&&dialog.open&&ready&&stamp===signature();
+      $('check22').disabled=true;$('result22').textContent='合法手を照合中…';
+      const response=await fetch('/phase4',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({operation:'verify22',before,turns,steps:steps===''?null:+steps,counts:req.counts,rows:req.rows})});
+      const r=await response.json();
+      if(!current()){if(ticket===revision22)reset22('入力が変わりました。再照合してください。');return}
+      if(r.error)throw Error(r.error);
+      const names={hand:'手札枚数','players.0.board':'自分の場の枚数','players.1.board':'相手の場の枚数'};
+      const title=path=>req.index.get(path)?.title||names[path]||path;
+      const show=(path,v)=>req.index.get(path)?.card?cardName(v):String(v);
+      const labels={blocked:'開始局面・ターンを確認してください。',insufficient:'画像の読み取り項目が不足しています。',
+        baseline_mismatch:'開始局面の並びを再現できません。',no_match:'一致する手順なし。画像と行動数を確認してください。',
+        incomplete:'探索未完了のため補完を保留します。',unique:'1通りの手順と一致',consensus:r.matches+'通りの手順と一致'};
+      const lines=[labels[r.status]||'照合を保留しました。'];
+      if(r.tested)lines.push('検証 '+r.tested+'局面 ／ 未観測のドロー・乱数・終局など '+r.skipped+'件'+(r.limited?' ／ 探索上限':'')+(r.errors?' ／ 再現エラー '+r.errors+'件':''));
+      for(const line of r.lines||[])lines.push('手順候補　'+WBRev22.describe(line));
+      if(r.nearest?.length)lines.push('最も近い局面との差　'+r.nearest.map(title).join('、'));
+      const changes=WBRev22.proposals(r,req,edits,cardValid);
+      const ids=new Set(changes.map(x=>x.f.id));
+      for(const a of r.alternatives||[]){
+        const label=ids.has(req.index.get(a.path)?.id)?'補完候補':'参考';
+        lines.push(label+'　'+title(a.path)+'　'+a.values.slice(0,5).map(v=>show(a.path,v)).join(' / ')+(a.values.length>5?' ほか':''));
+      }
+      $('result22').textContent=lines.join('\n');
+      if(!changes.length)return;
+      $('stage22').hidden=false;
+      $('stage22').onclick=()=>{
+        if(!current()){reset22('入力が変わりました。再照合してください。');return}
+        const next=WBRev22.stage(edits,changes);
+        const check=WBConstraints8.analyze({scene:mode,fields,counts,edits:next,cards:meta.cards});
+        if(check.issues.some(x=>x.hard)){reset22('盤面制約に矛盾があります。手動で確認してください。');return}
+        edits=next;fields=allFields();constraintPass();renderPanel();
+        reset22(changes.length+'件を推定値として入力しました。内容を確認してから反映してください。');
+      };
+    }catch(err){if(ticket===revision22)reset22(err.message)}
+    finally{if(ticket===revision22)$('check22').disabled=false}
+  };
   $('capCorrections').onclick=()=>{
     const payload={version:1,records:db.corrections||[],purpose:'manual recognition correction candidates; review before fitting'};
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));

@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const r=require('./rev23'),cnn=require('./rev21'),a=require('./rev18');
+const cards={format:'wb-retrain-23',refs:[['hand',8,Array(192).fill(18)],['hand',9,Array(192).fill(10)]]};
+const model=r.create(cards,cnn,[]);
+assert.equal(model.card(Array(192).fill(17),'hand'),8);
+assert.equal(model.card(Array(192).fill(14),'hand'),null);
+assert.equal(model.card(Array(192).fill(10),'board'),null);
+assert.equal(model.number(Array(288).fill(1),'n0hp',1,99),null);
+assert.throws(()=>r.create({...cards,refs:[['hand',1,[0]]]},cnn,[]));
+const f=[{id:'n0hp',key:'hp'},{id:'n0pp',key:'pp'},{id:'n1hp',key:'hp'}];
+const before=a.snapshot('battle',f,{n0hp:{value:19}}, {},{},1);
+const e={n0hp:{value:20,source:''},n0pp:{value:1,estimated:true},n1hp:{value:19,source:'候補'}};
+const labels=a.review(before,f,e,{n1hp:[0,0,.2,.2]}, {},true).labels;
+assert.deepEqual(labels.map(x=>x.manual),[true,false]);
+console.log('PASS Rev23 model validation, card matching and explicit corrections');

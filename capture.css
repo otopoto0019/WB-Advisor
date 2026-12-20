@@ -90,3 +90,11 @@ body:has(#scan[open]){overflow:hidden}
 #capEditor .nearCards button{white-space:normal;text-align:left;background:#eaf5f4;color:#144944;border:1px solid #bddbd7;border-radius:6px;padding:5px 8px}
 #capEditor .nearCards button:hover{background:#d4efeb}
 #capEditor .nearCards button small{float:right;font-variant-numeric:tabular-nums}
+#r18panel{margin:10px 0;padding:9px 12px;border:1px solid #bfd6d5;border-radius:9px;background:white;font-size:13px}
+#r18summary{cursor:pointer;color:#096c63;font-weight:700}
+#r18panel label{display:inline-flex;align-items:center;gap:5px;margin-top:6px}
+#r18panel p{color:#496477;margin:6px 0}
+#r18status{white-space:pre-line;font-variant-numeric:tabular-nums;margin:8px 0}
+#sim22{margin:10px 0;padding:10px 12px;border:1px solid #b5d8d1;background:#f5fcfa;border-radius:9px}
+#sim22 .scanTools{justify-content:flex-start;margin:6px 0}
+#result22{white-space:pre-line;color:#18584f;font-size:13px}

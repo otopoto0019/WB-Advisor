@@ -17,7 +17,7 @@ const WBSearch8=(()=>{
    if(f.card&&zone[f.z]){
     const v=cardOK(e.value,f.z)&&!e.estimated&&!e.conflict?[e.value]:[];
     // Accepted OCR is still a hypothesis. Keep alternatives when available.
-    const others=[...(e.ranked||[]).map(r=>r.id),e.stage3?.patch?.hit].filter(x=>cardOK(x,f.z));
+    const others=[...(e.ranking20||e.ranked||[]).map(r=>r.id),e.stage3?.patch?.hit].filter(x=>cardOK(x,f.z));
     const values=[...new Set([...v,...others])].slice(0,5);
     add(`${zone[f.z]}.${f.i}.id`,values,!v.length||values.length>1);
    }else if(!f.card){

@@ -7,7 +7,8 @@
 <link rel=stylesheet href="/capture.css">
 <header><strong>WB　局面アドバイザー</strong><select id=model></select><span id=mode></span><button id="importPosition" disabled>▣　画面から入力</button><button id=liveStart disabled>連続取得</button><button id=liveNative hidden disabled>ネイティブ取得</button><button id=liveVideo disabled>対戦動画</button><input id=livePick type=file accept="video/*,.mp4,.webm" hidden><button id=livePause disabled>一時停止</button><button id=liveStop disabled>切断</button><button id=demo>例題</button><button id=clearAll>新規対戦</button></header>
 <main><div id=edit></div><aside><button id=undo>↶ 1手戻す</button><div id=applied></div><div id=liveStatus role=status aria-live=polite>連続取得：未接続</div><small id=liveMetrics></small><div><label><input type=checkbox id=allowPreview autocomplete=off>画面入力で参考推論を許可</label>
-<small>未確認の入力を含みます。相手の体力・PP・EP・SEPのいずれか1項目だけが不明なら全候補でNNの1位を比較します。</small><div id="merge13" role="status"></div>
+<small>未確認の入力を含みます。相手の体力・PP・EP・SEPのいずれか1項目だけが不明なら全候補でNNの1位を比較します。</small><div><label><input id="enable19" type="checkbox" checked autocomplete="off">Rev19　未判定の枠だけ再認識</label>
+<small id="status19" role="status"></small></div><div id="merge13" role="status"></div>
 <label><input id="restore16Enable" type="checkbox" checked> 自分の行動を復元（最大2手・推定）</label>
 <div><button id="logOpen17">バトルログを統合</button> <small id="logStatus17" role="status"></small></div>
 <div id="restore16Status" role="status"></div><div id="restore16Options"></div><button id="restore16Apply" hidden>共通の推定値を反映</button>
@@ -167,7 +168,7 @@ $('undo').onclick=()=>{
  if(undoStack.length){let last=undoStack.pop(); d=last.state; if(d._sync?.mode==='observed')observedBackup=null; if('example' in last)example=last.example; render()}
 }
 function drawPanel(){
- return '<section><h2>ドローとランダム効果</h2><small>実際に引いたカードを引いた順に指定できます。未指定のドローは下のデッキから仮定します。サーチ時は条件に合うカードを指定してください。</small><div class=flex><select id=deckSel>'+
+ return '<section><h2>ドローとランダム効果</h2><small>実際に引いたカードを引いた順に指定できます。未指定のドローは下のデッキから仮定します。Rev20ではこの選択を初手・手札の候補順位にも使います。サーチ時は条件に合うカードを指定してください。</small><div class=flex><select id=deckSel>'+
  ['w_zikkentai.json','p1.json','p2.json'].map(x=>'<option '+(x===(d.deck||"w_zikkentai.json")?'selected':'')+'>'+x+'</option>').join('')+
  '</select>'+btn('別の仮結果を見る',()=>{d.seed=(d.seed||0)+1;for(let p of d.players)delete p._deck})+'</div>'+zone(d.draws,'draw','draw')+'</section>'
 }
@@ -561,14 +562,18 @@ function hybridOptions(){return {state:()=>d,model:()=>+$('model').value,cards:(
  undoStack.push({state:before,example,text:'前ターン手札候補'});render()
  }}}
 WBHybrid.init(hybridOptions());
-fetch('/meta').then(r=>r.json()).then(m=>{meta=m;m.models.forEach(n=>$('model').add(new Option(n,$('model').length)));render();$('importPosition').disabled=$('liveStart').disabled=$('liveVideo').disabled=false;$('liveNative').hidden=$('liveNative').disabled=!m.native_enabled})
+fetch('/meta').then(r=>r.json()).then(m=>{meta=m;window.install23?.();m.models.forEach(n=>$('model').add(new Option(n,$('model').length)));render();$('importPosition').disabled=$('liveStart').disabled=$('liveVideo').disabled=false;$('liveNative').hidden=$('liveNative').disabled=!m.native_enabled})
 </script>
 <dialog id="scan" aria-labelledby="scanTitle">
  <div class="scanHead">
   <div><strong id="scanTitle">画面から入力</strong><span id="capSize"></span><button id="exportFrame" type="button" hidden>取得画像をPNG保存</button></div>
   <div class="scanTools">
    <select id="capMode" aria-label="画面の種類" hidden><option value="opening">マリガン</option><option value="battle">通常対戦</option><option value="scroll">スクロール読取</option><option value="log">ログを手動指定</option><option value="manual">手動で枠を指定</option></select>
-   <label for="vision8Mode">制約認識（試験）</label><select id="vision8Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="guard">矛盾保留</option></select> <label for="vision4NumberMode">数字認識（試験）</label><select id="vision4NumberMode"><option value="cost" selected>手札コスト補完（既定）</option><option value="off">従来</option><option value="shadow">比較のみ</option><option value="template">数字テンプレート補完</option></select> <label for="vision4Mode">位置認識（試験）</label><select id="vision4Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="strict">背景差分</option><option value="layout">背景差分＋配置</option></select> <label for="vision3Mode">カード検索（試験）</label><select id="vision3Mode" aria-label="カード検索方式"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="conservative">厳格併用</option><option value="patch">パッチ照合・未判定補完（試験）</option></select><button id="vision3Orb" type="button" title="切り出し画像をローカルPythonに渡して照合。値の自動変更はしません。">局所特徴照合</button>
+   <label for="cnn21">Rev21 数字CNN</label>
+   <select id="cnn21" title="数字見本とCNNの判定が一致した場合だけ補完します。既存の値と異なる場合は保留します。">
+    <option value="assist" selected>照合・補完（既定）</option><option value="shadow">比較のみ</option><option value="off">オフ</option>
+   </select><small id="cnn21status" role="status"></small>
+   <label for="vision8Mode">制約認識（試験）</label><select id="vision8Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="guard">矛盾保留</option></select> <label for="vision4NumberMode">数字認識（試験）</label><select id="vision4NumberMode"><option value="cost" selected>手札コスト補完（既定）</option><option value="off">従来</option><option value="shadow">比較のみ</option><option value="template">数字テンプレート補完</option></select> <label for="vision4Mode">位置認識（試験）</label><select id="vision4Mode"><option value="off">従来（既定）</option><option value="shadow">比較のみ</option><option value="strict">背景差分</option><option value="layout">背景差分＋配置</option></select> <label for="vision3Mode">カード検索（試験）</label><select id="vision3Mode" aria-label="カード検索方式"><option value="fusion" selected>Rev20 総合判定（既定）</option><option value="off">従来</option><option value="shadow">比較のみ</option><option value="conservative">厳格併用</option><option value="patch">パッチ照合・未判定補完（試験）</option></select><button id="vision3Orb" type="button" title="切り出し画像をローカルPythonに渡して照合。値の自動変更はしません。">局所特徴照合</button>
    <button id="capShare" class="primary">ウィンドウを選択</button>
    <button id="capNext" hidden>もう一度撮影</button>
    <button id="capWatch" hidden>ログ連続撮影</button>
@@ -591,6 +596,26 @@ fetch('/meta').then(r=>r.json()).then(m=>{meta=m;m.models.forEach(n=>$('model').
    </div>
    <div id="capHint"></div>
    <div class="scanSub"><button id="logMode" hidden>ログを手動指定</button><span id="capInfo"></span><button id="capCorrections">修正データを保存</button><button id="vision8ClearCorrections" type="button">修正記録のみ消去</button><button id="vision8Load" type="button">評価済み数字見本を読込</button><input id="vision8Model" type="file" accept=".json" hidden><button id="vision8Clear" type="button">見本解除</button><small id="vision8Status"></small><button id="vision8SearchDraft" type="button">探索用画像候補を転記</button><button id="capForget">登録を消去</button></div>
+   <section id="sim22">
+    <strong>Rev22　行動前の局面と照合</strong>
+    <div class="scanTools"><label>自分の行動数 <select id="steps22"><option value="">0〜2手</option><option value="1">1手</option><option value="2">2手</option><option value="0">変化なし</option></select></label>
+    <button type="button" id="check22">合法手を照合</button>
+    <button type="button" id="stage22" hidden>補完候補を入力</button></div>
+    <small>同じ自分の手番で撮影した画像を使います。補完候補は推定値として入力し、確認後に反映します。</small>
+    <div id="result22" role="status"></div>
+   </section>
+   <div class="scanSub"><label><input type="checkbox" id="use23" checked autocomplete="off">Rev23　追加学習モデル</label>
+   <span id="status23" role="status"></span></div>
+   <details id="r18panel">
+    <summary id="r18summary">Rev18　認識精度・誤認識画像</summary>
+    <label><input type="checkbox" id="r18enable">手動反映時に記録する（再読み込みまで）</label><br>
+    <label><input type="checkbox" id="r18all" disabled>今回の枚数・カード・数値をすべて画像と照合した</label>
+    <p>通常は手入力・選択した項目だけを記録します。正解率は全項目を照合した画面で集計します。誤り・未認識の枠を画像としてブラウザに保存します。最新100画面、合計24 MiBまで。</p>
+    <div id="r18status" role="status"></div>
+    <p>Rev23の再学習用には、別々の対戦で修正を記録し、それぞれ「画像付きJSONを保存」で書き出してください。局面保存には画像が含まれません。</p>
+    <button type="button" id="r18export">画像付きJSONを保存</button>
+    <button type="button" id="r18clear">Rev18の記録を消去</button>
+   </details>
    <small>画像・動画はこのタブ内で処理します。連続取得中に手動確認画面を開くと一時停止し、閉じても共有を維持します。</small>
   </div>
   <div class="scanRight">
@@ -632,5 +657,12 @@ fetch('/meta').then(r=>r.json()).then(m=>{meta=m;m.models.forEach(n=>$('model').
 <script src="/vision8_constraints.js"></script>
 <script src="/vision8_search_ui.js"></script>
 <script src="/vision8_extra.js"></script>
+<script src="/rev22.js"></script>
+<script src="/rev23.js"></script>
+<script src="/rev21.js"></script>
+<script src="/rev21_weights.js"></script>
+<script src="/rev20.js"></script>
+<script src="/rev19.js"></script>
+<script src="/rev18.js"></script>
 <script src="/capture.js"></script>
 </html>
