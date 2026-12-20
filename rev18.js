@@ -62,7 +62,7 @@ const WBRev18=(()=>{
     return {frames:records.length,reviewed,meanMs:records.length?Math.round(ms/records.length):null,images,failed,manual,groups,exact};
   }
   // Prune in the same write transaction so simultaneous tabs cannot overwrite each other.
-  async function database(action,record){
+  async function database(action,record,frame){
     const db=await new Promise((resolve,reject)=>{
       const req=indexedDB.open('wb.recognition.rev18',1);
       req.onupgradeneeded=()=>req.result.createObjectStore('frames',{autoIncrement:true});
@@ -74,9 +74,17 @@ const WBRev18=(()=>{
         const tx=db.transaction('frames',action==='read'?'readonly':'readwrite');
         const store=tx.objectStore('frames'), rows=[];
         tx.onabort=()=>reject(tx.error);
-        tx.oncomplete=()=>resolve(rows);
+        let added;
+        tx.oncomplete=()=>{
+          if(added)frame.key=added.result;
+          resolve(rows);
+        };
         if(action==='clear'){store.clear();return}
-        if(record)store.add(record);
+        if(record){
+          // A partial save and subsequent approval refer to the same capture.
+          if(frame.key!=null)store.delete(frame.key);
+          added=store.add(record);
+        }
         let bytes=0;
         const req=store.openCursor(null,'prev');
         req.onsuccess=()=>{
@@ -95,31 +103,49 @@ const WBRev18=(()=>{
     const enabled=el('r18enable'), all=el('r18all'), status=el('r18status');
     const ratio=g=>g.total?g.correct+'/'+g.total+' ('+(100*g.correct/g.total).toFixed(1)+'%)':'—';
     let base=null,queue=Promise.resolve();
-    function run(action,record){
+    let frame;
+    function notify(message){
+      el('r18result').textContent=el('r18notice').textContent='Rev18　'+message;
+    }
+    function run(action,record,target=frame){
       queue=queue.then(async()=>{
-        const rows=await database(action==='export'?'read':action,record);
+        const rows=await database(action==='export'?'read':action,record,target);
         const s=summarize(rows);
-        if(action==='export')download('wb-rev18-'+Date.now()+'.json',{format:'wb-recognition-v18',summary:s,records:rows});
+        if(action==='add')notify('保存しました（今回 '+record.labels.length+'項目、累計 '+s.frames+'画面・画像'+s.images+'枚）。');
+        if(action==='clear')notify('記録を消去しました。');
+        if(action==='export'&&!s.frames)notify('記録が0件です。記録をオンにし、画像を取り込んでカードや数値を直し、「修正だけ記録」を押してください。');
+        if(action==='export'&&s.frames)download('wb-rev18-'+Date.now()+'.json',{format:'wb-recognition-v18',summary:s,records:rows});
         el('r18summary').textContent='Rev18　認識精度　'+s.frames+'画面・画像'+s.images+'枚';
         status.textContent=['平均認識時間 '+(s.meanMs==null?'—':s.meanMs+' ms')+'　全項目照合 '+s.reviewed+'画面',
           '個別確認 '+s.manual+'件　全項目照合の完全一致 '+ratio(s.exact),
           ...Object.entries(s.groups).map(([k,g])=>k+'　正解 '+ratio(g)+'　誤り '+g.wrong+'　未認識 '+g.missing),
           s.failed?'画像取得失敗 '+s.failed+'件':''].filter(Boolean).join('\n');
-      }).catch(()=>{status.textContent='Rev18の保存・読込に失敗しました。ブラウザの保存容量と設定をご確認ください。';el('r18panel').open=true});
+      }).catch(error=>{
+        notify('保存・読込に失敗しました。ブラウザの保存容量と設定をご確認ください。'+(error?.name||''));
+        el('r18panel').open=true;
+      });
     }
-    function reset(){base=null;all.checked=false;all.disabled=true}
-    enabled.onchange=()=>{all.checked=false;all.disabled=!enabled.checked||!base};
-    el('r18panel').ontoggle=()=>{if(el('r18panel').open&&!status.textContent)run('read')};
+    function controls(){
+      all.disabled=el('r18save').disabled=!enabled.checked||!base;
+    }
+    function reset(){base=null;frame=null;all.checked=false;controls()}
+    try{enabled.checked=sessionStorage.getItem('wb.rev18.enabled')==='1'}catch{}
+    enabled.onchange=()=>{
+      all.checked=false;controls();
+      try{sessionStorage.setItem('wb.rev18.enabled',enabled.checked?'1':'0')}catch{}
+      el('r18result').textContent=enabled.checked?'記録オン。画像のカードや数値を修正してから記録してください。':'記録オフ';
+    };
+    el('r18panel').ontoggle=()=>{if(el('r18panel').open)run('read')};
     el('r18export').onclick=()=>run('export');
     el('r18clear').onclick=()=>{if(confirm('Rev18の計測記録と切り出し画像をすべて消去しますか？'))run('clear')};
     return {reset,
       countChanged(z){if(base)(base.editedCounts??=[]).push(z)},
-      start(...args){base=snapshot(...args);all.disabled=!enabled.checked},
-      approve(image,fields,edits,rects,counts){
+      start(...args){base=snapshot(...args);frame={};controls()},
+      approve(image,fields,edits,rects,counts,partial=false){
         if(!base||!enabled.checked)return;
         try{
-          const r=review(base,fields,edits,rects,counts,all.checked);
-          if(!r.labels.length){status.textContent='確認対象がないため記録しませんでした。';return}
+          const r=review(base,fields,edits,rects,counts,!partial&&all.checked);
+          if(!r.labels.length){notify('手入力・選択した項目がないため記録しませんでした。');return}
           r.width=image.width;r.height=image.height;
           let budget=4*1024*1024;
           for(const x of r.labels){
@@ -143,9 +169,9 @@ const WBRev18=(()=>{
             }catch{x.cropFailed=true}
           }
           r.bytes=new Blob([JSON.stringify(r)]).size+32;
-          run('add',r);
-        }catch{status.textContent='Rev18の記録に失敗しました。'}
-        finally{reset()}
+          run('add',structuredClone(r));
+        }catch{notify('記録に失敗しました。')}
+        finally{if(!partial)reset()}
       }
     };
   }

@@ -13,7 +13,7 @@
 <div><button id="logOpen17">バトルログを統合</button> <small id="logStatus17" role="status"></small></div>
 <div id="restore16Status" role="status"></div><div id="restore16Options"></div><button id="restore16Apply" hidden>共通の推定値を反映</button>
 <button id=repairPreview disabled>固定して不足を補正</button><button id=freezePreview disabled>今の画面を固定して参考推論</button>
-<div id=previewInfo role=status></div></div><div id=out></div><details id=r11panel><summary id=r11summary>Rev17　方策入力の確認</summary>
+<div id="r18notice" role="status"></div><div id=previewInfo role=status></div></div><div id=out></div><details id=r11panel><summary id=r11summary>Rev17　方策入力の確認</summary>
 <p>交換後の4枚と初回ドローを左から順に手札へ入力し、先後とデッキを確認してください。後攻で相手がカードを使った場合は「相手の直前ターンの使用カード」に順番・形態・消費PPを入力してください。</p>
 <button id=r11start>初回ドロー後の5枚から開始</button>
 <button id=r11recover>直近の連続取得から先攻1手目を復元</button>
@@ -608,9 +608,12 @@ fetch('/meta').then(r=>r.json()).then(m=>{meta=m;window.install23?.();m.models.f
    <span id="status23" role="status"></span></div>
    <details id="r18panel">
     <summary id="r18summary">Rev18　認識精度・誤認識画像</summary>
-    <label><input type="checkbox" id="r18enable">手動反映時に記録する（再読み込みまで）</label><br>
+    <label><input type="checkbox" id="r18enable" autocomplete="off">手動反映時に記録する（このタブ内）</label><br>
     <label><input type="checkbox" id="r18all" disabled>今回の枚数・カード・数値をすべて画像と照合した</label>
     <p>通常は手入力・選択した項目だけを記録します。正解率は全項目を照合した画面で集計します。誤り・未認識の枠を画像としてブラウザに保存します。最新100画面、合計24 MiBまで。</p>
+    <button type="button" id="r18save" disabled>修正だけ記録</button>
+    <small>未指定のカードが残っていても、手入力・選択した項目を保存できます。同じ画像の続きは上書きします。</small>
+    <div id="r18result" role="status"></div>
     <div id="r18status" role="status"></div>
     <p>Rev23の再学習用には、別々の対戦で修正を記録し、それぞれ「画像付きJSONを保存」で書き出してください。局面保存には画像が含まれません。</p>
     <button type="button" id="r18export">画像付きJSONを保存</button>

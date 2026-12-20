@@ -2278,5 +2278,12 @@ function compare13(scene,key,epoch,revision){
       info.textContent='固定中　'+hintText()+' '+check.missing.map(m=>m.title+' は仮定値').join('、');render();
     }catch(e){info.textContent=e.message}
   };
+  $('r18save').onclick=()=>{
+    try{
+      const items=allFields();
+      for(const f of items)if(!f.card&&edits[f.id]?.source==='')num(f);
+      audit18.approve(image,items,edits,rects,counts,true);
+    }catch(e){$('r18result').textContent=e.message}
+  }
   $('capApply').onclick=()=>{try{apply()}catch(e){msg(e.message,true)}}
 })()
